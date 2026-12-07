@@ -212,13 +212,22 @@ El script busca `hexforge.exe` y todos sus procesos hijos de **WebView2** y mues
 - Total y porcentaje sobre la RAM del sistema.
 
 Importante: Tauri no es un solo proceso. Usa WebView2 (el motor de Edge) y aparecen procesos
-`msedgewebview2.exe` para navegador, GPU, renderer, utilidades y crashpad. La **RAM privada**
-es la cifra más cercana al consumo exclusivo; el **working set** suma DLLs compartidas varias
-veces y por eso sale más alto.
+`msedgewebview2.exe` para navegador, GPU, renderer, utilidades y crashpad.
+
+- **RAM residente privada**: páginas privadas que están ahora en RAM. Es la cifra más cercana
+  al consumo real de la app.
+- **Commit privado**: memoria privada reservada; puede incluir páginas no residentes.
+- **Working set**: incluye DLLs compartidas; sumarlo entre procesos las cuenta varias veces.
 
 Ejemplo medido en esta máquina con la ventana principal abierta y el overlay cerrado:
-**~336 MB de RAM privada** y **~1.0 GB de working set** (1% de 32 GB), repartidos en 7 procesos.
-El proceso Tauri en sí (`hexforge.exe`) usa muy poco; la mayor parte es WebView2.
+
+- **RAM residente privada: ~128 MB** (0.39% de 32 GB).
+- **Commit privado: ~341 MB**.
+- **Suma de working sets: ~1.04 GB** (no es RAM única).
+- 7 procesos; el proceso Tauri (`hexforge.exe`) usa solo ~4.7 MB residentes privados.
+  La mayor parte es WebView2.
+
+El overlay abierto añade otro renderer de WebView2 (aproximadamente 40–60 MB residentes más).
 
 Otras formas de verlo:
 

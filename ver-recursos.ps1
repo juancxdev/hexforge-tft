@@ -11,6 +11,7 @@ function Get-HexforgeProcesses {
   if (-not $root) { return @() }
 
   $all = Get-CimInstance Win32_Process
+  $perf = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process
   $ids = [System.Collections.Generic.HashSet[int]]::new()
   foreach ($p in $root) { [void]$ids.Add([int]$p.Id) }
 
@@ -28,7 +29,9 @@ function Get-HexforgeProcesses {
   foreach ($id in $ids) {
     $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
     $cim = $all | Where-Object { $_.ProcessId -eq $id } | Select-Object -First 1
+    $counter = $perf | Where-Object { $_.IDProcess -eq $id } | Select-Object -First 1
     if (-not $proc) { continue }
+
     $command = if ($cim.CommandLine) { $cim.CommandLine -replace '\s+', ' ' } else { '' }
     $kind = 'Tauri'
     if ($proc.ProcessName -eq 'msedgewebview2') {
@@ -38,13 +41,20 @@ function Get-HexforgeProcesses {
       elseif ($command -match '--type=crashpad-handler') { $kind = 'WebView2 crashpad' }
       else { $kind = 'WebView2 browser' }
     }
+
+    $residentPrivate = if ($counter) { $counter.WorkingSetPrivate } else { 0 }
+    $privateCommit = if ($counter) { $counter.PrivateBytes } else { $proc.PrivateMemorySize64 }
+    $workingSet = if ($counter) { $counter.WorkingSet } else { $proc.WorkingSet64 }
+    $cpu = if ($counter) { $counter.PercentProcessorTime } else { 0 }
+
     [pscustomobject]@{
       PID = $proc.Id
       Proceso = $proc.ProcessName
       Tipo = $kind
-      'Working set MB' = [math]::Round($proc.WorkingSet64 / 1MB, 1)
-      'RAM privada MB' = [math]::Round($proc.PrivateMemorySize64 / 1MB, 1)
-      'CPU (s)' = [math]::Round($proc.CPU, 1)
+      'RAM residente privada MB' = [math]::Round($residentPrivate / 1MB, 1)
+      'Commit privado MB' = [math]::Round($privateCommit / 1MB, 1)
+      'Working set MB' = [math]::Round($workingSet / 1MB, 1)
+      'CPU %' = $cpu
     }
   }
 }
@@ -57,18 +67,22 @@ function Show-HexforgeResources {
     return
   }
 
-  $privateMb = ($rows | Measure-Object 'RAM privada MB' -Sum).Sum
+  $residentMb = ($rows | Measure-Object 'RAM residente privada MB' -Sum).Sum
+  $commitMb = ($rows | Measure-Object 'Commit privado MB' -Sum).Sum
   $wsMb = ($rows | Measure-Object 'Working set MB' -Sum).Sum
+  $cpu = ($rows | Measure-Object 'CPU %' -Sum).Sum
   $memory = Get-CimInstance Win32_ComputerSystem
   $totalMb = [math]::Round($memory.TotalPhysicalMemory / 1MB, 0)
-  $pct = if ($totalMb -gt 0) { [math]::Round(($privateMb / $totalMb) * 100, 1) } else { 0 }
+  $pct = if ($totalMb -gt 0) { [math]::Round(($residentMb / $totalMb) * 100, 2) } else { 0 }
 
-  $rows | Sort-Object 'RAM privada MB' -Descending | Format-Table -AutoSize | Out-String | Write-Host
+  $rows | Sort-Object 'RAM residente privada MB' -Descending | Format-Table -AutoSize | Out-String | Write-Host
 
-  Write-Host ("RAM privada total: {0} MB  ({1}% de {2} MB del sistema)" -f [math]::Round($privateMb, 1), $pct, $totalMb) -ForegroundColor Green
-  Write-Host ("Working set total: {0} MB  (incluye DLLs compartidas; se cuenta varias veces)" -f [math]::Round($wsMb, 1)) -ForegroundColor DarkGray
-  Write-Host ("Procesos: {0}  ·  CPU acumulada: {1} s" -f $rows.Count, [math]::Round((($rows | Measure-Object 'CPU (s)' -Sum).Sum), 1)) -ForegroundColor DarkGray
-  Write-Host "Nota: la RAM privada es la cifra más cercana al consumo exclusivo; el working set infla el total por las DLLs compartidas." -ForegroundColor DarkGray
+  Write-Host ("RAM privada residente: {0} MB  ({1}% de {2} MB del sistema)" -f [math]::Round($residentMb, 1), $pct, $totalMb) -ForegroundColor Green
+  Write-Host ("Commit privado: {0} MB  (memoria reservada; puede no estar toda en RAM)" -f [math]::Round($commitMb, 1)) -ForegroundColor DarkGray
+  Write-Host ("Suma de working sets: {0} MB  (no es RAM única; incluye DLLs compartidas repetidas)" -f [math]::Round($wsMb, 1)) -ForegroundColor DarkGray
+  Write-Host ("Procesos: {0}  ·  CPU instantánea: {1}%" -f $rows.Count, [math]::Round($cpu, 1)) -ForegroundColor DarkGray
+  Write-Host "" 
+  Write-Host "Para el consumo real, usa «RAM privada residente»: excluye DLLs compartidas y páginas no residentes." -ForegroundColor DarkGray
 }
 
 if ($Watch) {

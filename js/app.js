@@ -1928,10 +1928,20 @@
     }
   });
 
-  window.addEventListener('hashchange', renderRoute);
   window.addEventListener('beforeunload', () => {
     if (currentView && typeof currentView.destroy === 'function') currentView.destroy();
   });
 
-  renderRoute();
+  if (window.HEXFORGE_OVERLAY_ONLY) {
+    document.body.classList.add('overlay-route', 'obs-mode', 'desktop-overlay');
+    const overlayComp = store.getLastComp();
+    currentView = HF.overlay.mountStandalone(
+      appEl,
+      overlayComp ? overlayComp.id : null,
+      { obs: true, desktop: true }
+    );
+  } else {
+    window.addEventListener('hashchange', renderRoute);
+    renderRoute();
+  }
 })();

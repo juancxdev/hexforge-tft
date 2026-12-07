@@ -98,7 +98,7 @@
     el.className = `overlay-shell mode-${mode}`;
     el.innerHTML = `
       <header class="ov-head">
-        <span class="ov-drag" aria-hidden="true" title="Arrastrar overlay"></span>
+        <span class="ov-drag" aria-hidden="true" title="Arrastrar overlay" data-tauri-drag-region></span>
         <div class="ov-stagebar" role="tablist" aria-label="Etapa de la partida"></div>
         <div class="ov-actions">
           <button type="button" class="ov-btn" data-act="settings" title="Ajustes del overlay" aria-expanded="false">${icon(
@@ -680,6 +680,8 @@
     }
 
     if (window.hexforgeDesktop && window.hexforgeDesktop.openOverlay) {
+      store.state.settings.lastCompId = target.id;
+      store.save({ broadcast: false });
       await window.hexforgeDesktop.openOverlay(target.id);
       HF.toast('Overlay de escritorio abierto.');
       return { mode: 'desktop' };

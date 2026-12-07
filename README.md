@@ -13,19 +13,23 @@ y un overlay pensado para consultar el tablero durante la partida.
 
 ## Cómo abrirla
 
-### App de escritorio (recomendada para jugar)
+### App de escritorio Rust / Tauri (recomendada para jugar)
 
-Haz doble clic en **`iniciar-desktop.bat`**.
+Haz doble clic en **`iniciar-desktop.bat`** (o `iniciar-rust.bat`).
 
-- Abre Hexforge como aplicación de escritorio, sin depender de un servidor local.
+- La app nativa está hecha con **Rust + Tauri 2** y WebView2.
 - El botón `Overlay` abre una **ventana sin marco, transparente y siempre encima**, sin barra
-  de navegador, sin título y sin botones de pestaña. Se puede arrastrar desde el tirador de
-  puntos de la esquina superior izquierda.
-- `Ctrl+Shift+O` abre el overlay; `Ctrl+Shift+H` lo muestra/oculta.
-- La primera vez descarga Electron (~151 MB) y lo guarda en `%LOCALAPPDATA%\HexforgeOverlay`.
-  Después arranca al instante.
-- Los datos de la app de escritorio son su propio `localStorage`. Para pasar tus composiciones
-  desde el navegador: en el navegador pulsa `Exportar`, y en la app de escritorio pulsa `Importar`.
+  de navegador, sin título y sin botones de pestaña. Se arrastra desde el tirador de puntos
+  de la esquina superior izquierda.
+- No necesita el servidor local: el frontend va empaquetado dentro del ejecutable.
+- La primera compilación tarda unos minutos; después `cargo run` reutiliza la caché.
+- Smart App Control bloquea ejecutables compilados localmente sin firma. `rust-app/run.ps1`
+  crea un certificado local, lo pone en `TrustedPublisher` y usa un wrapper de `rustc` que
+  firma los build scripts y el ejecutable final antes de ejecutarlos.
+- Los datos de la app Tauri son su propio `localStorage`. Para pasar tus composiciones del
+  navegador o de Electron: exporta el JSON y usa `Importar` en la app Tauri.
+
+La versión Electron anterior queda como respaldo en `iniciar-electron.bat` (carpeta `desktop/`).
 
 ### Versión web / navegador
 
@@ -156,12 +160,16 @@ o simplemente mantén el mismo formato y edita el `.js` con `window.TFT_DATA = {
 ```
 hexforge/
 ├── index.html
-├── iniciar-desktop.bat  # app de escritorio con overlay sin marco
-├── desktop/
-│   ├── main.js          # ventana principal + overlay transparente always-on-top
-│   ├── preload.js       # puente IPC
-│   ├── package.json
-│   └── run.ps1          # descarga/abre Electron
+├── iniciar-desktop.bat  # app Rust/Tauri con overlay sin marco
+├── iniciar-rust.bat
+├── rust-app/
+│   ├── run.ps1          # sincroniza frontend, prepara firma y compila/abre Tauri
+│   ├── setup-signing.ps1
+│   ├── sync-frontend.ps1
+│   ├── rustc-wrapper/   # wrapper que firma build scripts para Smart App Control
+│   └── src-tauri/       # Rust + Tauri (ventana principal y overlay)
+├── iniciar-electron.bat # respaldo Electron
+├── desktop/             # implementación Electron legacy
 ├── iniciar.bat          # versión navegador
 ├── serve.ps1
 ├── css/
@@ -195,6 +203,10 @@ hexforge/
 - El overlay no funciona sobre **fullscreen exclusivo**. Usa TFT en ventana sin bordes.
 - La app de escritorio es la única forma de tener el overlay **sin marco ni título**.
   La versión navegador usa PiP o una ventana, y el navegador conserva su propio marco.
+- En esta máquina, Smart App Control sigue activo. La app Rust funciona gracias a la firma
+  local automática; si se borra el certificado o el wrapper, `setup-signing.ps1` lo regenera.
+- La app Tauri y la antigua Electron tienen almacenamientos separados. Usa Exportar/Importar
+  para mover composiciones entre navegador, Electron y Tauri.
 - La API de Picture-in-Picture puede requerir un gesto de usuario y estar limitada por el
   navegador. Si falla, Hexforge cae en el modo ventana.
 - Herramienta no oficial. No está afiliada a Riot Games ni a Mobalytics.

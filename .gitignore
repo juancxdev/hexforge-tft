@@ -1,8 +1,10 @@
 # Local runtime / tooling
 node_modules/
 desktop/electron/
-rust-app/target/
+rust-app/**/target/
 rust-app/frontend/
+rust-app/rustc-wrapper/*.exe
+rust-app/src-tauri/gen/
 
 # Logs and temporary captures
 *.log

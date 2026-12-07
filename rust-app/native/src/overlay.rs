@@ -215,14 +215,22 @@ fn draw_cell(
         crate::hex::fill(
             painter,
             rect,
-            Color32::from_rgba_unmultiplied(255, 255, 255, if hovered { 28 } else { 20 }),
+            if hovered {
+                alpha(GOLD, 40)
+            } else {
+                HEX_EMPTY_FILL_TOP
+            },
         );
         crate::hex::stroke(
             painter,
             rect,
             Stroke::new(
                 1.0,
-                Color32::from_rgba_unmultiplied(255, 255, 255, if hovered { 34 } else { 24 }),
+                if hovered {
+                    alpha(GOLD, 160)
+                } else {
+                    HEX_EMPTY_LINE
+                },
             ),
         );
         return;

@@ -18,6 +18,13 @@ pub const GREEN: Color32 = Color32::from_rgb(76, 208, 140);
 pub const RED: Color32 = Color32::from_rgb(255, 107, 122);
 pub const VIOLET: Color32 = Color32::from_rgb(185, 140, 255);
 
+/// Empty hex outlines: a light cool gray, shared by builder and overlay.
+pub const HEX_EMPTY_LINE: Color32 = Color32::from_rgba_unmultiplied_const(154, 166, 188, 96);
+pub const HEX_EMPTY_FILL_TOP: Color32 =
+    Color32::from_rgba_unmultiplied_const(154, 166, 188, 28);
+pub const HEX_EMPTY_FILL_BOTTOM: Color32 =
+    Color32::from_rgba_unmultiplied_const(154, 166, 188, 10);
+
 pub fn line(alpha: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(255, 255, 255, alpha)
 }

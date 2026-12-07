@@ -170,6 +170,20 @@ Fuente original: **mobalytics.gg/tft/comp-builder**, Set 19. Los textos de siner
 se conservan en inglés porque provienen del juego. Las recomendaciones genéricas de items son
 las que expone la fuente para cada campeón.
 
+### Validar assets
+
+```powershell
+.\rust-app\validate-assets.ps1
+```
+
+Comprueba que cada campeón, objeto y trait de `data/tft-set19.json` tenga su archivo, que los
+PNG sean **PNG reales** (no JPEG/WebP renombrados), que los traits sean SVG y que las
+referencias de `recommended` y `buildsFrom` existan. Devuelve código de error si algo falla.
+
+En la extracción inicial había 5 objetos con extensión `.png` pero contenido JPEG
+(`dragons-claw`, `hextech-gunblade`, `ionic-spark`, `titans-resolve`, `tacticians-crown`).
+Se convirtieron a PNG real y la app además acepta JPEG como respaldo.
+
 Para actualizar el set, reemplaza `data/tft-set19.json` y regenera `data/tft-set19.js` con:
 
 ```js

@@ -1030,15 +1030,19 @@ fn board(app: &mut Shared, ui: &mut Ui) {
 
 fn draw_empty_cell(ui: &Ui, rect: Rect, hovered: bool) {
     let painter = ui.painter();
-    let top = if hovered { alpha(GOLD, 90) } else { line(34) };
-    let bottom = if hovered { alpha(GOLD, 36) } else { line(9) };
+    let top = if hovered { alpha(GOLD, 90) } else { HEX_EMPTY_FILL_TOP };
+    let bottom = if hovered {
+        alpha(GOLD, 36)
+    } else {
+        HEX_EMPTY_FILL_BOTTOM
+    };
     crate::hex::gradient(painter, rect, top, bottom);
     crate::hex::stroke(
         painter,
         rect,
         Stroke::new(
             1.0,
-            if hovered { alpha(GOLD, 170) } else { line(24) },
+            if hovered { alpha(GOLD, 170) } else { HEX_EMPTY_LINE },
         ),
     );
     painter.text(
@@ -1046,7 +1050,7 @@ fn draw_empty_cell(ui: &Ui, rect: Rect, hovered: bool) {
         Align2::CENTER_CENTER,
         "+",
         FontId::proportional(15.0),
-        if hovered { GOLD } else { line(60) },
+        if hovered { GOLD } else { line(70) },
     );
 }
 

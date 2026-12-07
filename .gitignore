@@ -1,0 +1,15 @@
+# Local runtime / tooling
+node_modules/
+desktop/electron/
+rust-app/target/
+rust-app/frontend/
+
+# Logs and temporary captures
+*.log
+overlay-debug.json
+overlay-capture.png
+overlay-live.png
+
+# OS files
+.DS_Store
+Thumbs.db

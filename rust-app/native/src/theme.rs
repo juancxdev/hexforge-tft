@@ -135,24 +135,36 @@ pub fn draw_cost_badge(painter: &Painter, rect: Rect, cost: u8) {
     );
 }
 
-pub fn draw_dashed_rect(painter: &Painter, rect: Rect, radius: f32, color: Color32) {
-    let stroke = Stroke::new(1.0, color);
-    let step = 4.0;
-    let mut x = rect.left();
-    while x < rect.right() {
-        let x2 = (x + step).min(rect.right());
-        painter.line_segment([Pos2::new(x, rect.top()), Pos2::new(x2, rect.top())], stroke);
-        painter.line_segment([Pos2::new(x, rect.bottom()), Pos2::new(x2, rect.bottom())], stroke);
-        x += step * 2.0;
-    }
-    let mut y = rect.top();
-    while y < rect.bottom() {
-        let y2 = (y + step).min(rect.bottom());
-        painter.line_segment([Pos2::new(rect.left(), y), Pos2::new(rect.left(), y2)], stroke);
-        painter.line_segment([Pos2::new(rect.right(), y), Pos2::new(rect.right(), y2)], stroke);
-        y += step * 2.0;
-    }
-    let _ = radius;
+/// Round cost badge used by the HTML board and inspector.
+pub fn draw_cost_circle(painter: &Painter, center: Pos2, diameter: f32, cost: u8) {
+    draw_cost_circle_alpha(painter, center, diameter, cost, 1.0);
+}
+
+pub fn draw_cost_circle_alpha(
+    painter: &Painter,
+    center: Pos2,
+    diameter: f32,
+    cost: u8,
+    opacity: f32,
+) {
+    let a = opacity.clamp(0.0, 1.0);
+    let c = cost_color(cost);
+    painter.circle(
+        center,
+        diameter * 0.5,
+        Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (255.0 * a) as u8),
+        Stroke::new(
+            1.0,
+            Color32::from_rgba_unmultiplied(255, 255, 255, (150.0 * a) as u8),
+        ),
+    );
+    painter.text(
+        center,
+        egui::Align2::CENTER_CENTER,
+        cost.to_string(),
+        FontId::proportional((diameter * 0.44).max(6.0)),
+        Color32::from_rgba_unmultiplied(7, 16, 30, (255.0 * a) as u8),
+    );
 }
 
 pub fn pill(ui: &mut egui::Ui, text: &str, color: Color32) {

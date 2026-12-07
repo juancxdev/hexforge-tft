@@ -4,6 +4,7 @@ mod app;
 mod assets;
 mod builder;
 mod data;
+mod hex;
 mod model;
 mod overlay;
 mod synergy;

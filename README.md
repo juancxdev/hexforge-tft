@@ -22,10 +22,14 @@ Haz doble clic en **`iniciar-desktop.bat`** (o `iniciar-nativo.bat`).
 - Un solo proceso (`hexforge-native.exe`). No aparecen procesos `msedgewebview2.exe`.
 - Incluye biblioteca de composiciones, tres etapas, tablero 7×4, arrastrar y soltar,
   estrellas, items, sinergias con iconos y badges, notas y autoguardado.
+- El tablero replica la geometría del HTML: **hexágonos reales**, filas 2 y 4 escalonadas,
+  retrato recortado en hexágono, coste circular arriba a la izquierda, estrellas arriba y
+  **grupo de items centrado** en la parte inferior.
 - El botón `Overlay` abre una **ventana sin marco, transparente y siempre encima**, sin barra
   de navegador ni título. Se arrastra desde el tirador de puntos de la esquina superior izquierda.
-- Hover real con el cursor del sistema: el campeón pasa a 100 % de opacidad y muestra una ficha
-  con nombre, coste, estrellas, traits, **Necesarios** y **Recomendados**.
+- El overlay muestra el **campo hexagonal completo** (incluidos los huecos) para leer las
+  posiciones exactas. Hover real: el campeón pasa a 100 % de opacidad y se amplía, con la ficha
+  de nombre, coste, estrellas, traits, **Necesarios** y **Recomendados**.
 - Ajustes del overlay: opacidad del fondo (25–100 %) y escala (75–150 %).
 - Consumo medido en esta máquina: **~59 MB de RAM privada** con la ventana principal y
   **~63 MB con el overlay abierto** (frente a ~156 MB de Tauri y ~500 MB de Discord).
@@ -302,8 +306,9 @@ de depuración con consola: `iniciar-desktop.bat -Debug` (o `cargo run` dentro d
   importar el `localStorage` de Tauri en su primer arranque).
 - El overlay nativo no usa PiP ni OBS: es una ventana propia sin marco. El modo OBS y la
   vista previa integrada solo existen en la versión web.
-- La app nativa no reproduce el diseño exacto del frontend HTML: es una UI egui equivalente,
-  con las mismas funciones principales.
+- La app nativa replica la **geometría del tablero** (hexágonos, filas escalonadas, coste,
+  estrellas y items centrados) y el overlay; el resto de la UI es una equivalencia funcional,
+  no un clon pixel a pixel del HTML.
 - La API de Picture-in-Picture puede requerir un gesto de usuario y estar limitada por el
   navegador. Si falla, Hexforge cae en el modo ventana.
 - Herramienta no oficial. No está afiliada a Riot Games ni a Mobalytics.

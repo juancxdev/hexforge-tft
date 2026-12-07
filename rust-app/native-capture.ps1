@@ -6,6 +6,8 @@ param(
   [switch]$Click,
   [switch]$RightClick,
   [switch]$DragTo,
+  [switch]$Maximize,
+  [switch]$PostMouse,
   [int]$ToX = -1,
   [int]$ToY = -1
 )
@@ -28,6 +30,7 @@ public class WinCap {
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool SwitchToThisWindow(IntPtr h, bool altTab);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
   public struct RECT { public int L, T, R, B; }
 }
@@ -64,7 +67,10 @@ if ($script:found -eq [IntPtr]::Zero) {
 }
 
 $rect = New-Object WinCap+RECT
-[WinCap]::ShowWindow($script:found, 5) | Out-Null
+# Restore/show without changing the window's own size, unless asked.
+[WinCap]::ShowWindow($script:found, 9) | Out-Null
+if ($Maximize) { [WinCap]::ShowWindow($script:found, 3) | Out-Null }
+Start-Sleep -Milliseconds 250
 # Windows' foreground lock blocks SetForegroundWindow from a background process.
 # Tapping Alt briefly releases it, then we force the target window to the front.
 [WinCap]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
@@ -76,8 +82,19 @@ Start-Sleep -Milliseconds 450
 [WinCap]::GetWindowRect($script:found, [ref]$rect) | Out-Null
 
 if ($X -ge 0 -and $Y -ge 0) {
-  [WinCap]::SetCursorPos($rect.L + $X, $rect.T + $Y) | Out-Null
-  Start-Sleep -Milliseconds 250
+  if ($PostMouse) {
+    # Deliver a synthetic mouse move straight to the window: avoids games that
+    # capture or recenter the physical cursor.
+    $lp = [IntPtr](($Y -shl 16) -bor ($X -band 0xFFFF))
+    [WinCap]::PostMessage($script:found, 0x0200, [IntPtr]::Zero, $lp) | Out-Null
+    Start-Sleep -Milliseconds 320
+  } else {
+    # Nudge first: SetCursorPos to the same coordinates produces no WM_MOUSEMOVE.
+    [WinCap]::SetCursorPos($rect.L + $X + 4, $rect.T + $Y + 4) | Out-Null
+    Start-Sleep -Milliseconds 70
+    [WinCap]::SetCursorPos($rect.L + $X, $rect.T + $Y) | Out-Null
+    Start-Sleep -Milliseconds 280
+  }
 }
 
 if ($Click) {

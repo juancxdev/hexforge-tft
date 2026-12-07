@@ -908,24 +908,20 @@ fn roman(index: usize) -> &'static str {
 
 fn board(app: &mut Shared, ui: &mut Ui) {
     let avail = ui.available_width();
-    let gap = 6.0f32;
-    let cell = ((avail - gap * 6.0) / 7.0).clamp(44.0, 86.0);
-    let board_w = cell * 7.0 + gap * 6.0;
-    let board_h = cell * 4.0 + gap * 3.0;
-
-    let (area, _) = ui.allocate_exact_size(Vec2::new(avail, board_h + 16.0), Sense::hover());
-    let x0 = area.center().x - board_w / 2.0;
-    let y0 = area.top() + 13.0;
+    let mut grid = crate::hex::HexGrid::new(avail, 6.0, 0.88, 76.0);
+    let area_h = grid.height() + 18.0;
+    let (area, _) = ui.allocate_exact_size(Vec2::new(avail, area_h), Sense::hover());
+    grid.place(area.center().x, area.top() + 14.0);
 
     ui.painter().text(
-        Pos2::new(x0, area.top()),
+        Pos2::new(grid.x0, area.top()),
         Align2::LEFT_TOP,
         "FRENTE",
         FontId::proportional(8.5),
         MUTED_2,
     );
     ui.painter().text(
-        Pos2::new(x0 + board_w, area.top()),
+        Pos2::new(grid.x0 + grid.width(), area.top()),
         Align2::RIGHT_TOP,
         "7 × 4",
         FontId::proportional(8.5),
@@ -935,12 +931,7 @@ fn board(app: &mut Shared, ui: &mut Ui) {
     app.hovered_cell = None;
 
     for index in 0..model::BOARD_SIZE {
-        let col = index % model::BOARD_COLS;
-        let row = index / model::BOARD_COLS;
-        let rect = Rect::from_min_size(
-            Pos2::new(x0 + col as f32 * (cell + gap), y0 + row as f32 * (cell + gap)),
-            Vec2::splat(cell),
-        );
+        let rect = grid.rect(index);
         let response = ui.interact(
             rect,
             ui.scope_id().with(("cell", index)),
@@ -952,17 +943,7 @@ fn board(app: &mut Shared, ui: &mut Ui) {
 
         let unit = app.stage_ref().board[index].clone();
         let Some(unit) = unit else {
-            let painter = ui.painter();
-            let fill = if response.hovered() { PANEL_2 } else { PANEL };
-            painter.rect_filled(rect, CornerRadius::same(10), fill);
-            draw_dashed_rect(&painter, rect.shrink(1.0), 10.0, line(28));
-            painter.text(
-                rect.center(),
-                Align2::CENTER_CENTER,
-                "+",
-                FontId::proportional(20.0),
-                if response.hovered() { GOLD } else { MUTED_2 },
-            );
+            draw_empty_cell(ui, rect, response.hovered());
             if response.clicked() {
                 app.selected = None;
             }
@@ -971,101 +952,66 @@ fn board(app: &mut Shared, ui: &mut Ui) {
 
         let champ = app.data.champion(&unit.champion_slug).cloned();
         let cost = champ.as_ref().map(|c| c.cost).unwrap_or(0);
-        let color = cost_color(cost);
         let is_selected = app.selected == Some(index);
         let drop_target = app.drag.is_some() && response.hovered();
 
-        let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::same(10), PANEL_2);
-        let fill = if drop_target {
-            alpha(GOLD, 40)
-        } else if response.hovered() {
-            alpha(color, 40)
-        } else {
-            alpha(color, 24)
-        };
-        painter.rect_filled(rect.shrink(1.0), CornerRadius::same(10), fill);
-
-        if let Some(texture) = app.assets.champion(ui.ctx(), &unit.champion_slug) {
-            painter.image(
-                texture.id(),
-                rect.shrink(5.0),
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::WHITE,
-            );
-        }
-
-        let border = if is_selected || drop_target {
-            GOLD
-        } else if response.hovered() {
-            alpha(color, 220)
-        } else {
-            alpha(color, 150)
-        };
-        painter.rect_stroke(
+        draw_unit_cell(
+            app,
+            ui,
             rect,
-            CornerRadius::same(10),
-            Stroke::new(if is_selected { 2.0 } else { 1.0 }, border),
-            StrokeKind::Inside,
-        );
-
-        draw_cost_badge(
-            &painter,
-            Rect::from_min_size(
-                rect.left_top() + Vec2::new(4.0, 4.0),
-                Vec2::new(17.0, 15.0),
-            ),
+            &unit,
             cost,
+            response.hovered(),
+            is_selected,
+            drop_target,
         );
-        draw_stars(&painter, rect.center().x, rect.bottom() - 9.0, unit.star, GOLD_BRIGHT);
 
-        // items row
-        if !unit.items.is_empty() {
-            let mut x = rect.left() + 5.0;
-            for slug in unit.items.iter().take(3) {
-                if let Some(texture) = app.assets.item(ui.ctx(), slug) {
-                    let icon = Rect::from_min_size(
-                        Pos2::new(x, rect.bottom() - 25.0),
-                        Vec2::splat(15.0),
-                    );
-                    painter.image(
-                        texture.id(),
-                        icon,
-                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                        Color32::WHITE,
-                    );
-                    x += 16.0;
-                }
-            }
-        }
-
-        let mut remove_clicked = false;
-        if response.hovered() {
-            let remove_rect = Rect::from_min_size(
-                rect.right_top() + Vec2::new(-21.0, 3.0),
-                Vec2::splat(18.0),
-            );
-            let remove = ui.interact(
-                remove_rect,
-                ui.scope_id().with(("remove", index)),
-                Sense::click(),
-            );
-            let painter = ui.painter();
-            painter.rect_filled(
-                remove_rect,
-                CornerRadius::same(5),
-                if remove.hovered() { alpha(RED, 190) } else { alpha(BG, 190) },
-            );
-            painter.text(
-                remove_rect.center(),
-                Align2::CENTER_CENTER,
-                "×",
-                FontId::proportional(12.0),
-                if remove.hovered() { Color32::WHITE } else { RED },
-            );
-            remove_clicked = remove.clicked();
-        }
-        if remove_clicked {
+        let d = 19.0;
+        let remove_rect = Rect::from_min_size(
+            Pos2::new(rect.right() - d - 1.0, rect.top() + 1.0),
+            Vec2::splat(d),
+        );
+        let remove = ui.interact(
+            remove_rect,
+            ui.scope_id().with(("remove", index)),
+            Sense::click(),
+        );
+        let painter = ui.painter();
+        let hovered = remove.hovered();
+        let opacity = if hovered || is_selected { 1.0 } else { 0.34 };
+        painter.circle_filled(
+            remove_rect.center(),
+            d * 0.5,
+            if hovered {
+                alpha(RED, 240)
+            } else {
+                Color32::from_rgba_unmultiplied(7, 10, 18, (220.0 * opacity) as u8)
+            },
+        );
+        painter.circle_stroke(
+            remove_rect.center(),
+            d * 0.5,
+            Stroke::new(
+                1.0,
+                if hovered {
+                    RED
+                } else {
+                    Color32::from_rgba_unmultiplied(255, 255, 255, (90.0 * opacity) as u8)
+                },
+            ),
+        );
+        painter.text(
+            remove_rect.center(),
+            Align2::CENTER_CENTER,
+            "×",
+            FontId::proportional(12.0),
+            if hovered {
+                Color32::WHITE
+            } else {
+                Color32::from_rgba_unmultiplied(255, 255, 255, (230.0 * opacity) as u8)
+            },
+        );
+        if remove.clicked() {
             app.remove_unit(index);
             continue;
         }
@@ -1078,6 +1024,137 @@ fn board(app: &mut Shared, ui: &mut Ui) {
         }
         if response.secondary_clicked() {
             app.remove_unit(index);
+        }
+    }
+}
+
+fn draw_empty_cell(ui: &Ui, rect: Rect, hovered: bool) {
+    let painter = ui.painter();
+    let top = if hovered { alpha(GOLD, 90) } else { line(34) };
+    let bottom = if hovered { alpha(GOLD, 36) } else { line(9) };
+    crate::hex::gradient(painter, rect, top, bottom);
+    crate::hex::stroke(
+        painter,
+        rect,
+        Stroke::new(
+            1.0,
+            if hovered { alpha(GOLD, 170) } else { line(24) },
+        ),
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        "+",
+        FontId::proportional(15.0),
+        if hovered { GOLD } else { line(60) },
+    );
+}
+
+fn draw_unit_cell(
+    app: &mut Shared,
+    ui: &Ui,
+    rect: Rect,
+    unit: &crate::model::Unit,
+    cost: u8,
+    hovered: bool,
+    selected: bool,
+    drop_target: bool,
+) {
+    let painter = ui.painter();
+    let color = cost_color(cost);
+    let top = if hovered || selected {
+        crate::hex::mix(color, Color32::WHITE, 0.18)
+    } else {
+        color
+    };
+    let bottom = crate::hex::mix(color, Color32::BLACK, 0.62);
+    crate::hex::gradient(painter, rect, top, bottom);
+
+    // CSS: inset 4% 4% 8%.
+    let img = Rect::from_min_max(
+        Pos2::new(
+            rect.left() + rect.width() * 0.04,
+            rect.top() + rect.height() * 0.04,
+        ),
+        Pos2::new(
+            rect.right() - rect.width() * 0.04,
+            rect.bottom() - rect.height() * 0.08,
+        ),
+    );
+    if let Some(texture) = app.assets.champion(ui.ctx(), &unit.champion_slug) {
+        crate::hex::image(painter, texture.id(), img, 1.07, Color32::WHITE);
+    } else {
+        crate::hex::fill(painter, img, PANEL_2);
+    }
+
+    let stroke_color = if selected || drop_target {
+        GOLD
+    } else if hovered {
+        crate::hex::mix(color, Color32::WHITE, 0.4)
+    } else {
+        crate::hex::mix(color, Color32::WHITE, 0.18)
+    };
+    crate::hex::stroke(
+        painter,
+        rect,
+        Stroke::new(if selected { 2.0 } else { 1.0 }, stroke_color),
+    );
+    if selected {
+        crate::hex::stroke(painter, rect.expand(2.0), Stroke::new(3.0, alpha(GOLD, 45)));
+    }
+
+    // Cost circle at the top-left (CSS: 3px, round badge).
+    let d = (rect.width() * 0.21).clamp(13.0, 18.0);
+    let center = Pos2::new(rect.left() + 3.0 + d * 0.5, rect.top() + 3.0 + d * 0.5);
+    draw_cost_circle(painter, center, d, cost);
+
+    // Stars at the top, centered.
+    draw_stars(
+        painter,
+        rect.center().x,
+        rect.top() + rect.height() * 0.08 + 3.0,
+        unit.star,
+        Color32::from_rgb(255, 233, 168),
+    );
+
+    // Items: centered group at the bottom (CSS .hex-items).
+    if !unit.items.is_empty() {
+        let icon = (rect.width() * 0.20).clamp(14.0, 19.0);
+        let gap = 2.0;
+        let pad = Vec2::new(4.0, 2.0);
+        let n = unit.items.len().min(3) as f32;
+        let w = n * icon + (n - 1.0) * gap + pad.x * 2.0;
+        let h = icon + pad.y * 2.0;
+        let group = Rect::from_min_size(
+            Pos2::new(rect.center().x - w * 0.5, rect.bottom() - 1.0 - h),
+            Vec2::new(w, h),
+        );
+        painter.rect_filled(
+            group,
+            CornerRadius::same(5),
+            Color32::from_rgba_unmultiplied(5, 8, 15, 235),
+        );
+        painter.rect_stroke(
+            group,
+            CornerRadius::same(5),
+            Stroke::new(1.0, line(30)),
+            StrokeKind::Inside,
+        );
+        let mut x = group.left() + pad.x;
+        for slug in unit.items.iter().take(3) {
+            let icon_rect =
+                Rect::from_min_size(Pos2::new(x, group.top() + pad.y), Vec2::splat(icon));
+            if let Some(texture) = app.assets.item(ui.ctx(), slug) {
+                painter.image(
+                    texture.id(),
+                    icon_rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            } else {
+                painter.rect_filled(icon_rect, CornerRadius::same(2), PANEL_3);
+            }
+            x += icon + gap;
         }
     }
 }

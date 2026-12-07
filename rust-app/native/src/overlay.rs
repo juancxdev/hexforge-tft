@@ -120,122 +120,186 @@ fn board(ui: &mut Ui, app: &mut Shared) -> Option<(usize, Rect)> {
     let Some(comp_index) = app.state.comp_index(&app.comp().id) else {
         return None;
     };
-    let board = &app.state.comps[comp_index].stages.get(stage).board;
+    let units: Vec<Option<crate::model::Unit>> =
+        app.state.comps[comp_index].stages.get(stage).board.clone();
 
-    let gap = 4.0f32;
-    let cell = ((ui.available_width() - gap * 6.0) / 7.0).clamp(30.0, 40.0);
-    let board_w = cell * 7.0 + gap * 6.0;
-    let board_h = cell * 4.0 + gap * 3.0;
-    let (area, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), board_h), Sense::hover());
-    let x0 = area.center().x - board_w / 2.0;
-    let y0 = area.top();
+    let gap = 2.0;
+    let avail = ui.available_width();
+    let mut grid = crate::hex::HexGrid::new(avail - 6.0, gap, 0.89, 41.0);
+    let wrap_w = grid.width() + 6.0;
+    let wrap_h = grid.height() + 10.0;
+    let (area, _) = ui.allocate_exact_size(Vec2::new(avail, wrap_h), Sense::hover());
+    let wrap = Rect::from_min_size(
+        Pos2::new(area.center().x - wrap_w * 0.5, area.top()),
+        Vec2::new(wrap_w, wrap_h),
+    );
+    grid.place(area.center().x, area.top() + 5.0);
 
-    let filled = board.iter().filter(|unit| unit.is_some()).count();
-    let mut hovered = None;
-
-    for index in 0..crate::model::BOARD_SIZE {
-        let col = index % crate::model::BOARD_COLS;
-        let row = index / crate::model::BOARD_COLS;
-        let rect = Rect::from_min_size(
-            Pos2::new(x0 + col as f32 * (cell + gap), y0 + row as f32 * (cell + gap)),
-            Vec2::splat(cell),
-        );
-        let response = ui.interact(rect, ui.scope_id().with(("ov_cell", index)), Sense::hover());
-        let is_hover = response.hovered();
-        if is_hover {
-            hovered = Some((index, rect));
-        }
-        let opacity = if is_hover { 1.0 } else { 0.62 };
+    {
         let painter = ui.painter();
-
-        let Some(unit) = board[index].as_ref() else {
-            painter.rect_filled(
-                rect,
-                CornerRadius::same(7),
-                Color32::from_rgba_unmultiplied(255, 255, 255, if is_hover { 12 } else { 6 }),
-            );
-            continue;
-        };
-
-        let champ = app.data.champion(&unit.champion_slug);
-        let cost = champ.map(|c| c.cost).unwrap_or(0);
-        let color = cost_color(cost);
-
-        painter.rect_filled(rect, CornerRadius::same(7), PANEL_2);
         painter.rect_filled(
-            rect.shrink(1.0),
-            CornerRadius::same(7),
-            fade(color, 0.26 * opacity),
+            wrap,
+            CornerRadius::same(8),
+            Color32::from_rgba_unmultiplied(3, 6, 12, 165),
         );
-        if let Some(texture) = app.assets.champion(ui.ctx(), &unit.champion_slug) {
-            painter.image(
-                texture.id(),
-                rect.shrink(3.0),
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::from_white_alpha((255.0 * opacity) as u8),
-            );
-        }
         painter.rect_stroke(
-            rect,
-            CornerRadius::same(7),
-            Stroke::new(
-                if is_hover { 1.6 } else { 1.0 },
-                if is_hover { GOLD } else { fade(color, 0.8 * opacity) },
-            ),
+            wrap,
+            CornerRadius::same(8),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 22)),
             StrokeKind::Inside,
         );
-
-        // cost badge, top-left
-        let badge = Rect::from_min_size(
-            rect.left_top() + Vec2::new(2.0, 2.0),
-            Vec2::new(13.0, 11.0),
+        painter.circle_filled(
+            wrap.center(),
+            wrap.width() * 0.48,
+            Color32::from_rgba_unmultiplied(72, 102, 164, 14),
         );
-        painter.rect_filled(badge, CornerRadius::same(3), fade(color, opacity));
-        painter.text(
-            badge.center(),
-            Align2::CENTER_CENTER,
-            cost.to_string(),
-            FontId::proportional(8.0),
-            Color32::from_rgba_unmultiplied(8, 11, 19, (255.0 * opacity) as u8),
-        );
+    }
 
-        draw_stars(
-            &painter,
-            rect.center().x,
-            rect.bottom() - 5.0,
-            unit.star,
-            Color32::from_rgba_unmultiplied(243, 217, 154, (255.0 * opacity) as u8),
+    // Hit-test first so the hovered cell can be drawn last (and bigger).
+    let mut hovered = None;
+    for index in 0..crate::model::BOARD_SIZE {
+        let rect = grid.rect(index);
+        let response = ui.interact(
+            rect,
+            ui.scope_id().with(("ov_cell", index)),
+            Sense::hover(),
         );
-
-        if !unit.items.is_empty() {
-            let mut x = rect.left() + 2.0;
-            for slug in unit.items.iter().take(3) {
-                if let Some(texture) = app.assets.item(ui.ctx(), slug) {
-                    let icon =
-                        Rect::from_min_size(Pos2::new(x, rect.bottom() - 14.0), Vec2::splat(10.0));
-                    painter.image(
-                        texture.id(),
-                        icon,
-                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                        Color32::from_white_alpha((255.0 * opacity) as u8),
-                    );
-                    x += 11.0;
-                }
-            }
+        if response.hovered() {
+            hovered = Some((index, rect));
         }
     }
 
-    if filled == 0 {
+    for index in 0..crate::model::BOARD_SIZE {
+        if let Some((current, _)) = hovered {
+            if current == index {
+                continue;
+            }
+        }
+        draw_cell(
+            app,
+            ui,
+            grid.rect(index),
+            units[index].as_ref(),
+            0.82,
+            false,
+        );
+    }
+    if let Some((index, rect)) = hovered {
+        let grown = Rect::from_center_size(rect.center(), rect.size() * 1.08);
+        draw_cell(app, ui, grown, units[index].as_ref(), 1.0, true);
+    }
+
+    if units.iter().all(|unit| unit.is_none()) {
         ui.painter().text(
-            area.center(),
+            wrap.center(),
             Align2::CENTER_CENTER,
             "Etapa vacía",
-            FontId::proportional(10.0),
+            FontId::proportional(9.5),
             MUTED,
         );
     }
 
     hovered
+}
+
+fn draw_cell(
+    app: &mut Shared,
+    ui: &Ui,
+    rect: Rect,
+    unit: Option<&crate::model::Unit>,
+    opacity: f32,
+    hovered: bool,
+) {
+    let painter = ui.painter();
+    let Some(unit) = unit else {
+        crate::hex::fill(
+            painter,
+            rect,
+            Color32::from_rgba_unmultiplied(255, 255, 255, if hovered { 28 } else { 20 }),
+        );
+        crate::hex::stroke(
+            painter,
+            rect,
+            Stroke::new(
+                1.0,
+                Color32::from_rgba_unmultiplied(255, 255, 255, if hovered { 34 } else { 24 }),
+            ),
+        );
+        return;
+    };
+
+    let champ = app.data.champion(&unit.champion_slug);
+    let cost = champ.map(|c| c.cost).unwrap_or(0);
+    let color = cost_color(cost);
+    let top = fade(crate::hex::mix(color, Color32::WHITE, 0.15), opacity);
+    let bottom = fade(crate::hex::mix(color, Color32::BLACK, 0.66), opacity);
+    crate::hex::gradient(painter, rect, top, bottom);
+
+    let img = Rect::from_min_max(
+        Pos2::new(
+            rect.left() + rect.width() * 0.03,
+            rect.top() + rect.height() * 0.03,
+        ),
+        Pos2::new(
+            rect.right() - rect.width() * 0.03,
+            rect.bottom() - rect.height() * 0.09,
+        ),
+    );
+    let tint = Color32::from_white_alpha((255.0 * opacity) as u8);
+    if let Some(texture) = app.assets.champion(ui.ctx(), &unit.champion_slug) {
+        crate::hex::image(painter, texture.id(), img, 1.0, tint);
+    }
+
+    let stroke_color = if hovered {
+        GOLD
+    } else {
+        fade(crate::hex::mix(color, Color32::WHITE, 0.25), opacity)
+    };
+    crate::hex::stroke(
+        painter,
+        rect,
+        Stroke::new(if hovered { 1.6 } else { 1.0 }, stroke_color),
+    );
+
+    // Cost circle, top-left 3%.
+    let d = 11.0;
+    let center = Pos2::new(
+        rect.left() + rect.width() * 0.03 + d * 0.5,
+        rect.top() + rect.height() * 0.03 + d * 0.5,
+    );
+    draw_cost_circle_alpha(painter, center, d, cost, opacity);
+
+    // Stars, top 5%.
+    draw_stars(
+        painter,
+        rect.center().x,
+        rect.top() + rect.height() * 0.05 + 2.5,
+        unit.star,
+        Color32::from_rgba_unmultiplied(255, 233, 168, (255.0 * opacity) as u8),
+    );
+
+    // Items, right-aligned at the bottom (CSS .ov-items-row).
+    if !unit.items.is_empty() {
+        let icon = 10.0 * rect.width() / 41.0;
+        let gap = 1.0;
+        let n = unit.items.len().min(3) as f32;
+        let total = n * icon + (n - 1.0) * gap;
+        let right = rect.left() + rect.width() * 0.94;
+        let bottom = rect.bottom() - rect.height() * 0.04;
+        let mut x = right - total;
+        for slug in unit.items.iter().take(3) {
+            let icon_rect = Rect::from_min_size(Pos2::new(x, bottom - icon), Vec2::splat(icon));
+            if let Some(texture) = app.assets.item(ui.ctx(), slug) {
+                painter.image(
+                    texture.id(),
+                    icon_rect,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    tint,
+                );
+            }
+            x += icon + gap;
+        }
+    }
 }
 
 fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, window: Rect) {

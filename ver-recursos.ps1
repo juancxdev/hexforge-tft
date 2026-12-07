@@ -1,8 +1,18 @@
 param(
   [switch]$Watch,
   [int]$IntervalSeconds = 2,
-  [string]$ProcessName = 'hexforge'
+  [string]$ProcessName = ''
 )
+
+if (-not $ProcessName) {
+  if (Get-Process -Name 'hexforge-native' -ErrorAction SilentlyContinue) {
+    $ProcessName = 'hexforge-native'
+  } elseif (Get-Process -Name 'hexforge' -ErrorAction SilentlyContinue) {
+    $ProcessName = 'hexforge'
+  } else {
+    $ProcessName = 'hexforge-native'
+  }
+}
 
 function Get-HexforgeProcesses {
   param([string]$Name)
@@ -33,7 +43,7 @@ function Get-HexforgeProcesses {
     if (-not $proc) { continue }
 
     $command = if ($cim.CommandLine) { $cim.CommandLine -replace '\s+', ' ' } else { '' }
-    $kind = 'Tauri'
+    $kind = 'App nativa'
     if ($proc.ProcessName -eq 'msedgewebview2') {
       if ($command -match '--type=renderer') { $kind = 'WebView2 renderer' }
       elseif ($command -match '--type=gpu-process') { $kind = 'WebView2 GPU' }

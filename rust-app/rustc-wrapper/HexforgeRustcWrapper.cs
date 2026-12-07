@@ -74,11 +74,13 @@ internal static class Program
         };
         using (var process = Process.Start(info))
         {
-            var stdout = process.StandardOutput.ReadToEnd();
-            var stderr = process.StandardError.ReadToEnd();
+            // Drain both pipes concurrently: reading one to completion first can
+            // deadlock when the other pipe buffer fills (rustc warnings/errors).
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
             process.WaitForExit();
-            Console.Out.Write(stdout);
-            Console.Error.Write(stderr);
+            Console.Out.Write(stdoutTask.Result);
+            Console.Error.Write(stderrTask.Result);
             if (process.ExitCode != 0) return process.ExitCode;
         }
 

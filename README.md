@@ -7,29 +7,47 @@ y un overlay pensado para consultar el tablero durante la partida.
 - 99 campeones, 102 objetos y 49 sinergias.
 - Sinergias con icono real y badge de tier: bronce, plata, oro, prismático o único.
 - Datos e iconos incluidos localmente: no depende de Mobalytics para cargar.
-- Sin backend, sin cuentas y sin build: todo vive en `localStorage`.
+- Sin backend y sin cuentas. La app nativa guarda en un JSON local; la web/Tauri/Electron usan
+  `localStorage`.
 
 ---
 
 ## Cómo abrirla
 
-### App de escritorio Rust / Tauri (recomendada para jugar)
+### App nativa Rust / egui (recomendada)
 
-Haz doble clic en **`iniciar-desktop.bat`** (o `iniciar-rust.bat`).
+Haz doble clic en **`iniciar-desktop.bat`** (o `iniciar-nativo.bat`).
 
-- La app nativa está hecha con **Rust + Tauri 2** y WebView2.
+- UI escrita en **Rust puro con egui**: sin Chromium, sin WebView2 y sin motor web.
+- Un solo proceso (`hexforge-native.exe`). No aparecen procesos `msedgewebview2.exe`.
+- Incluye biblioteca de composiciones, tres etapas, tablero 7×4, arrastrar y soltar,
+  estrellas, items, sinergias con iconos y badges, notas y autoguardado.
 - El botón `Overlay` abre una **ventana sin marco, transparente y siempre encima**, sin barra
-  de navegador, sin título y sin botones de pestaña. Se arrastra desde el tirador de puntos
-  de la esquina superior izquierda.
-- No necesita el servidor local: el frontend va empaquetado dentro del ejecutable.
-- La primera compilación tarda unos minutos; después `cargo run` reutiliza la caché.
-- Smart App Control bloquea ejecutables compilados localmente sin firma. `rust-app/run.ps1`
-  crea un certificado local, lo pone en `TrustedPublisher` y usa un wrapper de `rustc` que
-  firma los build scripts y el ejecutable final antes de ejecutarlos.
-- Los datos de la app Tauri son su propio `localStorage`. Para pasar tus composiciones del
-  navegador o de Electron: exporta el JSON y usa `Importar` en la app Tauri.
+  de navegador ni título. Se arrastra desde el tirador de puntos de la esquina superior izquierda.
+- Hover real con el cursor del sistema: el campeón pasa a 100 % de opacidad y muestra una ficha
+  con nombre, coste, estrellas, traits, **Necesarios** y **Recomendados**.
+- Ajustes del overlay: opacidad del fondo (25–100 %) y escala (75–150 %).
+- Consumo medido en esta máquina: **~59 MB de RAM privada** con la ventana principal y
+  **~63 MB con el overlay abierto** (frente a ~156 MB de Tauri y ~500 MB de Discord).
+- Guarda en `%LOCALAPPDATA%\Hexforge\native-state.json`. En el primer arranque intenta
+  importar automáticamente las composiciones de la app Tauri/WebView2.
+
+La primera compilación tarda unos minutos; después se reutiliza la caché. `iniciar-desktop.bat`
+compila en **release** por defecto. Smart App Control sigue activo: `rust-app/native-run.ps1`
+prepara el certificado local y el wrapper de `rustc` firma el ejecutable antes de abrirlo.
+
+### App Rust / Tauri (alternativa con WebView2)
+
+`iniciar-rust.bat` abre la versión **Rust + Tauri 2 + WebView2**. Usa el mismo frontend HTML/CSS,
+también tiene overlay sin marco y comparte el flujo de trabajo. Consume más RAM porque incluye
+el motor de Edge. Su primer arranque compila con `rust-app/run.ps1`.
+
+### Electron y navegador
 
 La versión Electron anterior queda como respaldo en `iniciar-electron.bat` (carpeta `desktop/`).
+También puedes usar **`iniciar.bat`** y abrir `http://localhost:5519/` en el navegador: usa
+Document Picture-in-Picture o una ventana normal, pero el navegador conserva su propio marco,
+así que para el overlay limpio usa la app nativa.
 
 ### Versión web / navegador
 
@@ -120,12 +138,16 @@ http://localhost:5519/index.html#/overlay/ID_DE_LA_COMPOSICION?obs=1
 
 ## Persistencia y copias de seguridad
 
-- Clave de `localStorage`: **`hexforge:v1`**.
-- La biblioteca, los ajustes del overlay y la etapa activa por composición se guardan ahí.
-- Usa **Exportar** (icono de descarga en la biblioteca) para descargar un JSON con todas
-  las composiciones. **Importar** acepta ese mismo formato o un array de composiciones.
-- Borrar los datos del navegador borra también las composiciones. Exporta antes si quieres
-  conservarlas.
+- **App nativa**: `%LOCALAPPDATA%\Hexforge\native-state.json`, un JSON legible con todas las
+  composiciones y ajustes. Cada cambio se guarda automáticamente (~0.5 s después de editar).
+- **Tauri / Electron / navegador**: `localStorage`, clave **`hexforge:v1`**.
+- **Exportar** escribe `%USERPROFILE%\Downloads\hexforge-composiciones.json` (o
+  `%LOCALAPPDATA%\Hexforge\` si no existe Descargas). **Importar** lee ese mismo archivo y
+  fusiona las composiciones por `id`.
+- El primer arranque de la app nativa intenta importar automáticamente las composiciones del
+  `localStorage` de Tauri/WebView2. Si ya tiene estado propio, no lo sobrescribe.
+- Borrar `native-state.json` (o la carpeta `%LOCALAPPDATA%\Hexforge`) borra las composiciones
+  nativas; exporta antes si quieres conservarlas.
 
 ---
 
@@ -160,14 +182,29 @@ o simplemente mantén el mismo formato y edita el `.js` con `window.TFT_DATA = {
 ```
 hexforge/
 ├── index.html
-├── iniciar-desktop.bat  # app Rust/Tauri con overlay sin marco
-├── iniciar-rust.bat
+├── iniciar-desktop.bat  # app nativa Rust/egui, release
+├── iniciar-nativo.bat
 ├── rust-app/
+│   ├── native/          # app nativa Rust + egui (sin motor web)
+│   │   ├── src/
+│   │   │   ├── main.rs      # ventana principal, estilos y viewport del overlay
+│   │   │   ├── builder.rs   # biblioteca, tablero, banco, sinergias e inspector
+│   │   │   ├── overlay.rs   # overlay transparente, hover y tooltip
+│   │   │   ├── app.rs       # estado compartido y acciones
+│   │   │   ├── model.rs     # composiciones, persistencia e importación
+│   │   │   ├── data.rs      # datos del Set 19
+│   │   │   ├── synergy.rs   # cálculo de sinergias
+│   │   │   ├── assets.rs    # texturas PNG y SVG (resvg)
+│   │   │   └── theme.rs     # colores, etapas y dibujo
+│   │   └── Cargo.toml
+│   ├── native-run.ps1   # prepara firma y compila/abre la app nativa
+│   ├── native-capture.ps1 # utilidad de desarrollo: captura y clic real
 │   ├── run.ps1          # sincroniza frontend, prepara firma y compila/abre Tauri
 │   ├── setup-signing.ps1
 │   ├── sync-frontend.ps1
 │   ├── rustc-wrapper/   # wrapper que firma build scripts para Smart App Control
-│   └── src-tauri/       # Rust + Tauri (ventana principal y overlay)
+│   └── src-tauri/       # Rust + Tauri (alternativa con WebView2)
+├── iniciar-rust.bat     # alternativa Tauri
 ├── iniciar-electron.bat # respaldo Electron
 ├── desktop/             # implementación Electron legacy
 ├── iniciar.bat          # versión navegador
@@ -192,11 +229,13 @@ hexforge/
 └── README.md
 ```
 
+La app nativa lee los datos y los iconos directamente de `data/` y `assets/` cuando se ejecuta
+desde el repositorio. Para distribuir el `.exe` fuera de él, copia `assets/` junto al ejecutable
+(o define `HEXFORGE_ASSETS` con la ruta).
+
 ---
 
 ## Ver consumo de recursos
-
-Para la app Rust/Tauri:
 
 ```powershell
 .\ver-recursos.ps1
@@ -204,14 +243,30 @@ Para la app Rust/Tauri:
 ```
 
 O haz doble clic en **`ver-recursos.bat`** para verlo actualizándose cada 2 segundos.
-El script busca `hexforge.exe` y todos sus procesos hijos de **WebView2** y muestra:
+El script detecta automáticamente `hexforge-native.exe` (app nativa) o `hexforge.exe` (Tauri)
+y recorre sus procesos hijos. Muestra:
 
-- Working set.
-- RAM privada.
-- CPU acumulada.
-- Total y porcentaje sobre la RAM del sistema.
+- RAM residente privada (la cifra más cercana al consumo real).
+- Commit privado.
+- Suma de working sets (referencia, no es RAM única).
+- CPU instantánea y porcentaje sobre la RAM del sistema.
 
-Importante: Tauri no es un solo proceso. Usa WebView2 (el motor de Edge) y aparecen procesos
+**App nativa (Rust + egui), medido en esta máquina:**
+
+- Ventana principal: **~59 MB** de RAM residente privada, ~121 MB de commit, **1 solo proceso**.
+- Con el overlay abierto: **~63 MB** de RAM residente privada.
+- CPU en reposo: **0 %** (no hay bucle de repintado forzado).
+- No hay procesos `msedgewebview2.exe`.
+
+**Comparación en la misma máquina:**
+
+| App | RAM privada residente | Procesos |
+|---|---|---|
+| Hexforge nativo (egui) | ~59–63 MB | 1 |
+| Hexforge Tauri (WebView2) | ~156 MB | 8 |
+| Discord Electron | ~498 MB | 6 |
+
+Tauri no es un solo proceso: usa WebView2 (el motor de Edge) y aparecen procesos
 `msedgewebview2.exe` para navegador, GPU, renderer, utilidades y crashpad.
 
 - **RAM residente privada**: páginas privadas que están ahora en RAM. Es la cifra más cercana
@@ -219,27 +274,15 @@ Importante: Tauri no es un solo proceso. Usa WebView2 (el motor de Edge) y apare
 - **Commit privado**: memoria privada reservada; puede incluir páginas no residentes.
 - **Working set**: incluye DLLs compartidas; sumarlo entre procesos las cuenta varias veces.
 
-Ejemplo medido en esta máquina con la ventana principal abierta y el overlay cerrado:
-
-- **RAM residente privada: ~128 MB** (0.39% de 32 GB).
-- **Commit privado: ~341 MB**.
-- **Suma de working sets: ~1.04 GB** (no es RAM única).
-- 7 procesos; el proceso Tauri (`hexforge.exe`) usa solo ~4.7 MB residentes privados.
-  La mayor parte es WebView2.
-
-El overlay abierto añade otro renderer de WebView2 (aproximadamente 40–60 MB residentes más).
-
 Otras formas de verlo:
 
 - **Administrador de tareas** → `Detalles` → añade columnas `Memoria (conjunto de trabajo activo)`,
-  `Memoria privada`, `CPU` y `GPU`; verás `hexforge.exe` y sus `msedgewebview2.exe`.
+  `Memoria privada`, `CPU` y `GPU`.
 - **Monitor de recursos** (`resmon.exe`) → pestañas Memoria/CPU/Red.
-- **Process Explorer** (Sysinternals) → árbol de procesos bajo `hexforge.exe`.
-- **Administrador de tareas → Rendimiento → GPU** para ver el uso de GPU de WebView2.
+- **Process Explorer** (Sysinternals) → árbol de procesos bajo `hexforge-native.exe`.
 
-La compilación actual de `iniciar-desktop.bat` es **debug**; para un consumo menor se puede
-compilar en release con `cargo build --release` y ejecutar `target/release/hexforge.exe`.
-El overlay abierto añade otro proceso renderer de WebView2, así que consume algo más.
+La app nativa ya se compila en **release** desde `iniciar-desktop.bat`. Para forzar una build
+de depuración con consola: `iniciar-desktop.bat -Debug` (o `cargo run` dentro de `rust-app/native`).
 
 ---
 
@@ -254,8 +297,13 @@ El overlay abierto añade otro proceso renderer de WebView2, así que consume al
   La versión navegador usa PiP o una ventana, y el navegador conserva su propio marco.
 - En esta máquina, Smart App Control sigue activo. La app Rust funciona gracias a la firma
   local automática; si se borra el certificado o el wrapper, `setup-signing.ps1` lo regenera.
-- La app Tauri y la antigua Electron tienen almacenamientos separados. Usa Exportar/Importar
-  para mover composiciones entre navegador, Electron y Tauri.
+- La app nativa y las versiones Tauri/Electron/navegador tienen almacenamientos separados.
+  Usa Exportar/Importar para mover composiciones entre ellas (la app nativa además intenta
+  importar el `localStorage` de Tauri en su primer arranque).
+- El overlay nativo no usa PiP ni OBS: es una ventana propia sin marco. El modo OBS y la
+  vista previa integrada solo existen en la versión web.
+- La app nativa no reproduce el diseño exacto del frontend HTML: es una UI egui equivalente,
+  con las mismas funciones principales.
 - La API de Picture-in-Picture puede requerir un gesto de usuario y estar limitada por el
   navegador. Si falla, Hexforge cae en el modo ventana.
 - Herramienta no oficial. No está afiliada a Riot Games ni a Mobalytics.

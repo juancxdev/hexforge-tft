@@ -1,0 +1,389 @@
+use crate::assets::Assets;
+use crate::data::Data;
+use crate::model::{self, Comp, Stage, StageId, State, Unit};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PickerMode {
+    Champions,
+    Items,
+}
+
+#[derive(Clone)]
+pub enum Drag {
+    Champion(String),
+    Item(String),
+    Unit(usize),
+}
+
+pub struct Toast {
+    pub text: String,
+    pub error: bool,
+    pub at: Instant,
+}
+
+pub struct Shared {
+    pub data: &'static Data,
+    pub state: State,
+    pub active: usize,
+    pub stage: StageId,
+    pub overlay_open: bool,
+    pub selected: Option<usize>,
+    pub picker_mode: PickerMode,
+    pub search: String,
+    pub cost_filter: Option<u8>,
+    pub item_category: String,
+    pub lib_search: String,
+    pub drag: Option<Drag>,
+    pub hovered_cell: Option<usize>,
+    pub expanded_trait: Option<String>,
+    pub toast: Option<Toast>,
+    pub assets: Assets,
+    pub dirty: bool,
+    pub last_change: Option<Instant>,
+    pub last_saved: Option<Instant>,
+    pub overlay_settings: bool,
+}
+
+impl Shared {
+    pub fn new() -> Self {
+        let data = Data::get();
+        let state = model::load_or_seed(data);
+        let active = state
+            .settings
+            .last_comp_id
+            .as_deref()
+            .and_then(|id| state.comp_index(id))
+            .unwrap_or(0)
+            .min(state.comps.len().saturating_sub(1));
+        let comp = &state.comps[active];
+        let stage = if comp.stages.late.filled() > 0 {
+            StageId::Late
+        } else if comp.stages.mid.filled() > 0 {
+            StageId::Mid
+        } else {
+            StageId::Early
+        };
+        Self {
+            data,
+            state,
+            active,
+            stage,
+            overlay_open: std::env::var_os("HEXFORGE_SHOW_OVERLAY").is_some(),
+            selected: None,
+            picker_mode: PickerMode::Champions,
+            search: String::new(),
+            cost_filter: None,
+            item_category: "completed".to_string(),
+            lib_search: String::new(),
+            drag: None,
+            hovered_cell: None,
+            expanded_trait: None,
+            toast: None,
+            assets: Assets::new(),
+            dirty: false,
+            last_change: None,
+            last_saved: None,
+            overlay_settings: false,
+        }
+    }
+
+    pub fn comp(&self) -> &Comp {
+        &self.state.comps[self.active]
+    }
+
+    pub fn comp_mut(&mut self) -> &mut Comp {
+        let active = self.active;
+        &mut self.state.comps[active]
+    }
+
+    pub fn stage_ref(&self) -> &Stage {
+        self.comp().stages.get(self.stage)
+    }
+
+    pub fn stage_mut(&mut self) -> &mut Stage {
+        let stage = self.stage;
+        self.comp_mut().stages.get_mut(stage)
+    }
+
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+        self.last_change = Some(Instant::now());
+        let now = model::iso_now();
+        self.comp_mut().updated_at = now;
+    }
+
+    pub fn toast(&mut self, text: impl Into<String>, error: bool) {
+        self.toast = Some(Toast {
+            text: text.into(),
+            error,
+            at: Instant::now(),
+        });
+    }
+
+    pub fn save_if_due(&mut self) {
+        let Some(changed) = self.last_change else {
+            return;
+        };
+        if !self.dirty || changed.elapsed() < Duration::from_millis(450) {
+            return;
+        }
+        self.state.settings.last_comp_id = Some(self.comp().id.clone());
+        if model::save(&self.state).is_ok() {
+            self.dirty = false;
+            self.last_saved = Some(Instant::now());
+        }
+    }
+
+    pub fn set_stage(&mut self, stage: StageId) {
+        self.stage = stage;
+        self.selected = None;
+    }
+
+    pub fn select_comp(&mut self, index: usize) {
+        if index >= self.state.comps.len() {
+            return;
+        }
+        self.active = index;
+        self.selected = None;
+        self.drag = None;
+        self.expanded_trait = None;
+        let comp = &self.state.comps[index];
+        self.stage = if comp.stages.late.filled() > 0 {
+            StageId::Late
+        } else if comp.stages.mid.filled() > 0 {
+            StageId::Mid
+        } else {
+            StageId::Early
+        };
+        self.state.settings.last_comp_id = Some(comp.id.clone());
+        self.mark_dirty();
+    }
+
+    pub fn new_comp(&mut self) {
+        let comp = Comp::new("Nueva composición");
+        self.state.comps.push(comp);
+        self.active = self.state.comps.len() - 1;
+        self.stage = StageId::Early;
+        self.selected = None;
+        self.mark_dirty();
+        self.toast("Composición creada", false);
+    }
+
+    pub fn duplicate_comp(&mut self) {
+        let mut copy = self.comp().clone();
+        copy.id = model::new_id("comp");
+        copy.name = format!("{} (copia)", copy.name);
+        copy.is_example = false;
+        copy.created_at = model::iso_now();
+        copy.updated_at = copy.created_at.clone();
+        self.state.comps.push(copy);
+        self.active = self.state.comps.len() - 1;
+        self.selected = None;
+        self.mark_dirty();
+        self.toast("Composición duplicada", false);
+    }
+
+    pub fn delete_comp(&mut self) {
+        if self.state.comps.len() <= 1 {
+            for stage in StageId::all() {
+                self.comp_mut().stages.get_mut(stage).board = model::empty_board();
+                self.comp_mut().stages.get_mut(stage).notes.clear();
+            }
+            self.selected = None;
+            self.mark_dirty();
+            self.toast("Última composición limpiada", false);
+            return;
+        }
+        self.state.comps.remove(self.active);
+        self.active = self.active.min(self.state.comps.len() - 1);
+        self.selected = None;
+        self.mark_dirty();
+        self.toast("Composición eliminada", false);
+    }
+
+    pub fn place_champion(&mut self, slug: &str, cell: Option<usize>) {
+        let Some(champ) = self.data.champion(slug) else {
+            return;
+        };
+        let selected_empty = cell.filter(|index| {
+            self.stage_ref()
+                .board
+                .get(*index)
+                .map(|slot| slot.is_none())
+                .unwrap_or(false)
+        });
+        let target = selected_empty
+            .or_else(|| self.stage_ref().first_empty())
+            .or(cell);
+        let Some(index) = target else {
+            self.toast("El tablero está lleno", true);
+            return;
+        };
+        if index >= model::BOARD_SIZE {
+            return;
+        }
+        let unit = Unit::new(slug, 2, &[]);
+        self.stage_mut().board[index] = Some(unit);
+        self.selected = Some(index);
+        self.mark_dirty();
+        self.toast(format!("{} añadido", champ.name), false);
+    }
+
+    pub fn equip_item(&mut self, cell: Option<usize>, slug: &str) {
+        let Some(item) = self.data.item(slug) else {
+            return;
+        };
+        let target = cell.or(self.selected);
+        let Some(index) = target else {
+            self.toast("Selecciona un campeón del tablero", true);
+            return;
+        };
+        let (count, duplicated) = match self.stage_ref().board.get(index).and_then(|slot| slot.as_ref())
+        {
+            None => {
+                self.toast("Esa casilla está vacía", true);
+                return;
+            }
+            Some(unit) => (
+                unit.items.len(),
+                unit.items.iter().any(|entry| entry == slug),
+            ),
+        };
+        if count >= 3 {
+            self.toast("Ese campeón ya tiene 3 items", true);
+            return;
+        }
+        if duplicated {
+            self.toast("Ese item ya está equipado", true);
+            return;
+        }
+        let Some(unit) = self
+            .stage_mut()
+            .board
+            .get_mut(index)
+            .and_then(|slot| slot.as_mut())
+        else {
+            return;
+        };
+        unit.items.push(slug.to_string());
+        self.selected = Some(index);
+        self.mark_dirty();
+        self.toast(format!("{} equipado", item.name), false);
+    }
+
+    pub fn remove_item(&mut self, index: usize, slot: usize) {
+        let mut removed = false;
+        if let Some(unit) = self
+            .stage_mut()
+            .board
+            .get_mut(index)
+            .and_then(|slot| slot.as_mut())
+        {
+            if slot < unit.items.len() {
+                unit.items.remove(slot);
+                removed = true;
+            }
+        }
+        if removed {
+            self.mark_dirty();
+        }
+    }
+
+    pub fn remove_unit(&mut self, index: usize) {
+        let mut removed = false;
+        if let Some(slot) = self.stage_mut().board.get_mut(index) {
+            removed = slot.take().is_some();
+        }
+        if removed {
+            if self.selected == Some(index) {
+                self.selected = None;
+            }
+            self.mark_dirty();
+        }
+    }
+
+    pub fn set_star(&mut self, star: u8) {
+        let Some(index) = self.selected else {
+            return;
+        };
+        let mut changed = false;
+        if let Some(unit) = self
+            .stage_mut()
+            .board
+            .get_mut(index)
+            .and_then(|slot| slot.as_mut())
+        {
+            unit.star = star.clamp(1, 3);
+            changed = true;
+        }
+        if changed {
+            self.mark_dirty();
+        }
+    }
+
+    pub fn copy_stage(&mut self, from: StageId) {
+        if from == self.stage {
+            return;
+        }
+        let source = self.comp().stages.get(from).board.clone();
+        let stage = self.stage;
+        let target = self.comp_mut().stages.get_mut(stage);
+        target.board = source;
+        self.selected = None;
+        self.mark_dirty();
+        self.toast(
+            format!("Tablero copiado desde {}", crate::theme::stage_short(from.as_str())),
+            false,
+        );
+    }
+
+    pub fn clear_stage(&mut self) {
+        let stage = self.stage;
+        let st = self.comp_mut().stages.get_mut(stage);
+        st.board = model::empty_board();
+        self.selected = None;
+        self.mark_dirty();
+        self.toast("Etapa limpiada", false);
+    }
+
+    pub fn move_or_swap(&mut self, from: usize, to: usize) {
+        if from == to || from >= model::BOARD_SIZE || to >= model::BOARD_SIZE {
+            return;
+        }
+        let board = &mut self.stage_mut().board;
+        let unit = board[from].take();
+        let target = board[to].take();
+        board[to] = unit;
+        if target.is_some() {
+            board[from] = target;
+        }
+        self.selected = Some(to);
+        self.mark_dirty();
+    }
+
+    pub fn finish_drag(&mut self) {
+        let Some(drag) = self.drag.clone() else {
+            return;
+        };
+        let released = self.hovered_cell;
+        if let Some(cell) = released {
+            match drag {
+                Drag::Champion(slug) => self.place_champion(&slug, Some(cell)),
+                Drag::Item(slug) => self.equip_item(Some(cell), &slug),
+                Drag::Unit(from) => self.move_or_swap(from, cell),
+            }
+        }
+        self.drag = None;
+    }
+
+    pub fn overlay_stage(&self) -> StageId {
+        self.state.overlay_stage(&self.comp().id)
+    }
+
+    pub fn set_overlay_stage(&mut self, stage: StageId) {
+        let comp_id = self.comp().id.clone();
+        self.state.set_overlay_stage(&comp_id, stage);
+        self.mark_dirty();
+    }
+}

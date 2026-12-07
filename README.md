@@ -194,6 +194,46 @@ hexforge/
 
 ---
 
+## Ver consumo de recursos
+
+Para la app Rust/Tauri:
+
+```powershell
+.\ver-recursos.ps1
+.\ver-recursos.ps1 -Watch
+```
+
+O haz doble clic en **`ver-recursos.bat`** para verlo actualizándose cada 2 segundos.
+El script busca `hexforge.exe` y todos sus procesos hijos de **WebView2** y muestra:
+
+- Working set.
+- RAM privada.
+- CPU acumulada.
+- Total y porcentaje sobre la RAM del sistema.
+
+Importante: Tauri no es un solo proceso. Usa WebView2 (el motor de Edge) y aparecen procesos
+`msedgewebview2.exe` para navegador, GPU, renderer, utilidades y crashpad. La **RAM privada**
+es la cifra más cercana al consumo exclusivo; el **working set** suma DLLs compartidas varias
+veces y por eso sale más alto.
+
+Ejemplo medido en esta máquina con la ventana principal abierta y el overlay cerrado:
+**~336 MB de RAM privada** y **~1.0 GB de working set** (1% de 32 GB), repartidos en 7 procesos.
+El proceso Tauri en sí (`hexforge.exe`) usa muy poco; la mayor parte es WebView2.
+
+Otras formas de verlo:
+
+- **Administrador de tareas** → `Detalles` → añade columnas `Memoria (conjunto de trabajo activo)`,
+  `Memoria privada`, `CPU` y `GPU`; verás `hexforge.exe` y sus `msedgewebview2.exe`.
+- **Monitor de recursos** (`resmon.exe`) → pestañas Memoria/CPU/Red.
+- **Process Explorer** (Sysinternals) → árbol de procesos bajo `hexforge.exe`.
+- **Administrador de tareas → Rendimiento → GPU** para ver el uso de GPU de WebView2.
+
+La compilación actual de `iniciar-desktop.bat` es **debug**; para un consumo menor se puede
+compilar en release con `cargo build --release` y ejecutar `target/release/hexforge.exe`.
+El overlay abierto añade otro proceso renderer de WebView2, así que consume algo más.
+
+---
+
 ## Límites conocidos
 
 - No hay detección automática de la partida ni lectura del cliente de Riot.

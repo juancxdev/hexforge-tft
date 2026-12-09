@@ -943,19 +943,49 @@ fn synergy_row(app: &mut Shared, ui: &mut Ui, row: RowView) {
         CornerRadius::same(1),
         if row.active { tier } else { MUTED_2 },
     );
-    let mono = Rect::from_min_size(rect.left_top() + Vec2::new(8.0, 9.0), Vec2::splat(26.0));
+    let badge = Rect::from_min_size(rect.left_top() + Vec2::new(8.0, 9.0), Vec2::splat(26.0));
     painter.rect_filled(
-        mono,
+        badge,
         CornerRadius::same(7),
-        alpha(tier, if row.active { 28 } else { 12 }),
+        alpha(tier, if row.active { 24 } else { 10 }),
     );
-    painter.text(
-        mono.center(),
-        Align2::CENTER_CENTER,
-        initials(&row.name),
-        bold(9.5),
-        if row.active { tier } else { MUTED_2 },
+    painter.rect_stroke(
+        badge,
+        CornerRadius::same(7),
+        Stroke::new(1.0, alpha(tier, if row.active { 90 } else { 35 })),
+        StrokeKind::Inside,
     );
+    if let Some(texture) = app.assets.trait_icon(ui.ctx(), &row.slug) {
+        painter.image(
+            texture.id(),
+            badge.shrink(2.0),
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            if row.active {
+                Color32::WHITE
+            } else {
+                Color32::from_white_alpha(140)
+            },
+        );
+        painter.text(
+            Pos2::new(badge.center().x, badge.bottom() + 1.0),
+            Align2::CENTER_TOP,
+            if row.count > 0 {
+                row.count.to_string()
+            } else {
+                String::new()
+            },
+            bold(9.0),
+            if row.active { tier } else { MUTED_2 },
+        );
+    } else {
+        painter.text(
+            badge.center(),
+            Align2::CENTER_CENTER,
+            initials(&row.name),
+            bold(9.0),
+            if row.active { tier } else { MUTED_2 },
+        );
+    }
 
     let text_x = rect.left() + 42.0;
     painter.text(

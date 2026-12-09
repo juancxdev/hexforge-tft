@@ -352,13 +352,17 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
             if open {
                 let (head, _) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 16.0), Sense::hover());
-                ui.painter().text(
-                    head.left_center(),
-                    Align2::LEFT_CENTER,
-                    "COMPOSICIONES",
-                    bold(9.0),
-                    MUTED,
-                );
+                if let Some(texture) = app.assets.ui_image(ui.ctx(), "composiciones") {
+                    ui.painter().image(
+                        texture.id(),
+                        Rect::from_min_size(
+                            Pos2::new(head.left(), head.top() - 1.0),
+                            Vec2::new(150.0, 18.0),
+                        ),
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
                 let pill = Rect::from_min_size(
                     Pos2::new(head.right() - 22.0, head.center().y - 7.0),
                     Vec2::new(22.0, 14.0),
@@ -445,12 +449,38 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
 
             ui.add_space(6.0);
             if open {
-                if primary_button(ui, "+  Nueva composición", 40.0).clicked() {
+                // The gold button and the theme card are already painted in
+                // the Penpot artwork; only the hit area is ours.
+                let (_, response) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::click());
+                if response.clicked() {
                     app.new_comp();
                 }
+                response.on_hover_text("Nueva composición");
                 ui.add_space(10.0);
-                theme_box(ui, true);
+                let _ =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::hover());
             } else {
+                let screen_bottom = ui.ctx().viewport_rect().bottom();
+                let side_w = SIDEBAR_COLLAPSED_W;
+                let painter = ui.painter();
+                painter.rect_filled(
+                    Rect::from_min_size(
+                        Pos2::new(0.0, screen_bottom - 108.0),
+                        Vec2::new(side_w, 40.0),
+                    ),
+                    CornerRadius::ZERO,
+                    BODY,
+                );
+                painter.rect_filled(
+                    Rect::from_min_size(
+                        Pos2::new(0.0, screen_bottom - 58.0),
+                        Vec2::new(side_w, 46.0),
+                    ),
+                    CornerRadius::ZERO,
+                    BODY,
+                );
+
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::click());
                 let hovered = response.hovered();
@@ -478,101 +508,114 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
 
 fn brand_row(app: &mut Shared, ui: &mut Ui, open: bool) {
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 48.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(
+        Vec2::new(width, if open { 48.0 } else { 96.0 }),
+        Sense::hover(),
+    );
     let painter = ui.painter();
 
-    // Angular gold mark: two peaks, like the Penpot brand.
-    let x = rect.left();
-    let y = rect.top() + 16.0;
-    painter.add(egui::Shape::convex_polygon(
-        vec![
-            Pos2::new(x, y + 18.0),
-            Pos2::new(x + 6.0, y),
-            Pos2::new(x + 15.0, y + 11.0),
-            Pos2::new(x + 10.0, y + 18.0),
-        ],
-        GOLD,
-        Stroke::NONE,
-    ));
-    painter.add(egui::Shape::convex_polygon(
-        vec![
-            Pos2::new(x + 15.0, y + 18.0),
-            Pos2::new(x + 24.0, y),
-            Pos2::new(x + 31.0, y + 18.0),
-        ],
-        GOLD,
-        Stroke::NONE,
-    ));
+    // The wordmark is taken pixel-for-pixel from the Penpot board.
+    if let Some(texture) = app.assets.ui_image(ui.ctx(), "brand") {
+        painter.image(
+            texture.id(),
+            Rect::from_min_size(
+                Pos2::new(rect.left(), rect.top() + 6.0),
+                Vec2::new(174.0, 44.0),
+            ),
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    }
 
     if open {
-        painter.text(
-            Pos2::new(rect.left() + 40.0, rect.top() + 6.0),
-            Align2::LEFT_TOP,
-            "HEXFORGE",
-            bold(17.5),
-            GOLD,
+        // Gold tab attached to the sidebar edge.
+        let tab = Rect::from_min_size(Pos2::new(rect.right() - 16.0, 0.0), Vec2::new(24.0, 24.0));
+        let response = ui.interact(tab, ui.id().with("sidebar_collapse"), Sense::click());
+        let hovered = response.hovered();
+        ui.painter().rect_filled(
+            tab,
+            CornerRadius {
+                nw: 0,
+                sw: 8,
+                ne: 0,
+                se: 0,
+            },
+            if hovered { GOLD_BRIGHT } else { GOLD },
         );
-        painter.text(
-            Pos2::new(rect.left() + 41.0, rect.top() + 31.0),
-            Align2::LEFT_TOP,
-            "TFT · SET 19",
-            bold(8.5),
-            MUTED,
-        );
-    }
-
-    // Gold tab attached to the sidebar edge.
-    let tab = Rect::from_min_size(Pos2::new(rect.right() - 16.0, 0.0), Vec2::new(24.0, 24.0));
-    let response = ui.interact(
-        tab,
-        ui.id().with(if open {
-            "sidebar_collapse"
-        } else {
-            "sidebar_expand"
-        }),
-        Sense::click(),
-    );
-    let hovered = response.hovered();
-    ui.painter().rect_filled(
-        tab,
-        CornerRadius {
-            nw: 0,
-            sw: 8,
-            ne: 0,
-            se: 0,
-        },
-        if hovered { GOLD_BRIGHT } else { GOLD },
-    );
-    chevron(ui.painter(), tab.center(), GOLD_DEEP, open);
-    if response.clicked() {
-        app.set_sidebar_open(!open);
-    }
-    response.on_hover_text(if open {
-        "Colapsar sidebar"
+        chevron(ui.painter(), tab.center(), GOLD_DEEP, true);
+        if response.clicked() {
+            app.set_sidebar_open(false);
+        }
+        response.on_hover_text("Colapsar sidebar");
     } else {
-        "Abrir sidebar"
-    });
+        let button = Rect::from_min_size(
+            Pos2::new(rect.left() + 4.0, rect.top() + 52.0),
+            Vec2::splat(32.0),
+        );
+        let response = ui.interact(button, ui.id().with("sidebar_expand"), Sense::click());
+        let hovered = response.hovered();
+        ui.painter().rect_filled(
+            button,
+            CornerRadius::same(9),
+            if hovered {
+                GOLD_BRIGHT
+            } else {
+                Color32::from_rgb(35, 40, 51)
+            },
+        );
+        ui.painter().rect_stroke(
+            button,
+            CornerRadius::same(9),
+            Stroke::new(1.0, if hovered { GOLD } else { BORDER }),
+            StrokeKind::Inside,
+        );
+        chevron(
+            ui.painter(),
+            button.center(),
+            if hovered { GOLD_DEEP } else { GOLD },
+            false,
+        );
+        if response.clicked() {
+            app.set_sidebar_open(true);
+        }
+        response.on_hover_text("Abrir sidebar");
+    }
 }
 
 fn library_search(app: &mut Shared, ui: &mut Ui) {
-    Frame::new()
-        .fill(INPUT)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(10, 9))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let (icon_rect, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
-                magnifier(ui.painter(), icon_rect.center(), MUTED);
-                ui.add(
-                    egui::TextEdit::singleline(&mut app.lib_search)
-                        .frame(egui::Frame::NONE)
-                        .font(FontId::proportional(10.5))
-                        .hint_text("Buscar composición")
-                        .desired_width(f32::INFINITY),
-                );
-            });
-        });
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 36.0), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, CornerRadius::same(10), INPUT);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(10),
+        Stroke::new(1.0, BORDER),
+        StrokeKind::Inside,
+    );
+    magnifier(
+        &painter,
+        Pos2::new(rect.left() + 15.0, rect.center().y),
+        MUTED,
+    );
+
+    let text_rect = Rect::from_min_size(
+        Pos2::new(rect.left() + 35.0, rect.top() + 8.0),
+        Vec2::new(width - 45.0, 20.0),
+    );
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(text_rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    child.add(
+        egui::TextEdit::singleline(&mut app.lib_search)
+            .frame(egui::Frame::NONE)
+            .font(FontId::proportional(10.5))
+            .hint_text("Buscar composición")
+            .margin(Margin::symmetric(0, 0))
+            .desired_width(f32::INFINITY),
+    );
 }
 
 fn comp_card(app: &mut Shared, ui: &mut Ui, index: usize, open: bool) {
@@ -668,16 +711,16 @@ fn comp_card(app: &mut Shared, ui: &mut Ui, index: usize, open: bool) {
     );
 
     painter.text(
-        Pos2::new(rect.left() + 12.0, rect.top() + 10.0),
+        Pos2::new(rect.left() + 13.0, rect.top() + 11.0),
         Align2::LEFT_TOP,
         clip_text(&name, 26),
-        bold(12.5),
+        bold(13.0),
         if is_active { TEXT } else { TEXT_SOFT },
     );
     if is_active {
         let pill = Rect::from_min_size(
-            Pos2::new(rect.left() + 12.0, rect.bottom() - 24.0),
-            Vec2::new(54.0, 14.0),
+            Pos2::new(rect.left() + 12.0, rect.top() + 39.0),
+            Vec2::new(56.0, 14.0),
         );
         painter.rect_filled(pill, CornerRadius::same(7), alpha(GOLD, 22));
         painter.text(
@@ -689,7 +732,7 @@ fn comp_card(app: &mut Shared, ui: &mut Ui, index: usize, open: bool) {
         );
     } else {
         let pill = Rect::from_min_size(
-            Pos2::new(rect.left() + 12.0, rect.bottom() - 24.0),
+            Pos2::new(rect.left() + 12.0, rect.top() + 39.0),
             Vec2::new(44.0, 14.0),
         );
         painter.rect_filled(pill, CornerRadius::same(7), alpha(GREEN, 22));
@@ -702,14 +745,14 @@ fn comp_card(app: &mut Shared, ui: &mut Ui, index: usize, open: bool) {
         );
     }
     painter.text(
-        Pos2::new(rect.left() + 72.0, rect.bottom() - 12.0),
-        Align2::LEFT_BOTTOM,
+        Pos2::new(rect.left() + 75.0, rect.top() + 41.0),
+        Align2::LEFT_TOP,
         format!("{with_items} con ítems"),
         FontId::proportional(9.5),
         MUTED_2,
     );
     painter.circle_filled(
-        Pos2::new(rect.right() - 12.0, rect.top() + 14.0),
+        Pos2::new(rect.right() - 10.0, rect.top() + 14.0),
         2.6,
         if is_active { GOLD } else { GREEN },
     );
@@ -2828,20 +2871,6 @@ fn save_button(ui: &mut Ui) -> Response {
         GOLD_DEEP,
     );
     response
-}
-
-fn primary_button(ui: &mut Ui, text: &str, height: f32) -> Response {
-    ui.add(
-        egui::Button::new(
-            RichText::new(text)
-                .font(bold(if height > 32.0 { 11.5 } else { 10.5 }))
-                .color(GOLD_DEEP),
-        )
-        .fill(GOLD)
-        .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(10))
-        .min_size(Vec2::new(ui.available_width(), height)),
-    )
 }
 
 fn outline_gold_button(ui: &mut Ui, text: &str) -> Response {

@@ -89,7 +89,13 @@ impl Assets {
         if self.missing.contains(&key) {
             return None;
         }
-        let path = self.root.as_ref()?.join("ui").join(format!("{name}.jpg"));
+        let ui_dir = self.root.as_ref()?.join("ui");
+        let png = ui_dir.join(format!("{name}.png"));
+        let path = if png.is_file() {
+            png
+        } else {
+            ui_dir.join(format!("{name}.jpg"))
+        };
         match load_image_texture(ctx, &key, &path) {
             Some(handle) => {
                 self.ui.insert(name.to_string(), handle.clone());

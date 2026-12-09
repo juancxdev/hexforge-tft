@@ -61,6 +61,10 @@ fn shortcuts(app: &mut Shared, ctx: &egui::Context) {
 
 // ---------------------------------------------------------------- background
 
+fn bold(size: f32) -> FontId {
+    FontId::new(size, egui::FontFamily::Name("bold".into()))
+}
+
 pub const SIDEBAR_W: f32 = 240.0;
 pub const SIDEBAR_COLLAPSED_W: f32 = 72.0;
 pub const TOP_BAR_H: f32 = 72.0;
@@ -82,36 +86,25 @@ fn background(app: &mut Shared, ctx: &egui::Context) {
     let body = Rect::from_min_max(Pos2::new(sw, screen.top()), screen.max);
     painter.rect_filled(body, CornerRadius::ZERO, BODY);
 
-    // Banner sits behind the body, never above half of the content.
-    let banner_h = (body.width() * 0.426).min(body.height() * 0.5);
-    if banner_h > 24.0 {
+    // The body artwork comes straight from the Penpot board: banner,
+    // ambient gradients and the top-bar hairline are already baked in.
+    if let Some(texture) = app.assets.ui_image(ctx, "body_bg") {
+        painter.image(
+            texture.id(),
+            body,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    } else if let Some(texture) = app.assets.ui_image(ctx, "banner") {
+        let banner_h = (body.width() * 0.426).min(body.height() * 0.5);
         let banner = Rect::from_min_size(body.min, Vec2::new(body.width(), banner_h));
-        if let Some(texture) = app.assets.ui_image(ctx, "banner") {
-            let tint = Color32::from_rgba_unmultiplied(255, 246, 224, 64);
-            painter.image(
-                texture.id(),
-                banner,
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                tint,
-            );
-
-            // Melt the bottom of the artwork into the body colour.
-            let fade_top = banner.top() + banner.height() * 0.52;
-            let mut mesh = egui::Mesh::default();
-            mesh.colored_vertex(Pos2::new(banner.left(), fade_top), Color32::TRANSPARENT);
-            mesh.colored_vertex(Pos2::new(banner.right(), fade_top), Color32::TRANSPARENT);
-            mesh.colored_vertex(
-                Pos2::new(banner.left(), banner.bottom()),
-                Color32::from_rgba_unmultiplied(23, 28, 36, 255),
-            );
-            mesh.colored_vertex(
-                Pos2::new(banner.right(), banner.bottom()),
-                Color32::from_rgba_unmultiplied(23, 28, 36, 255),
-            );
-            mesh.add_triangle(0, 1, 2);
-            mesh.add_triangle(1, 3, 2);
-            painter.add(egui::Shape::mesh(mesh));
-        }
+        let tint = Color32::from_rgba_unmultiplied(118, 132, 82, 210);
+        painter.image(
+            texture.id(),
+            banner,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            tint,
+        );
     }
 
     // Sidebar surface + its artwork, always clipped to the rail width.
@@ -127,23 +120,13 @@ fn background(app: &mut Shared, ctx: &egui::Context) {
             texture.id(),
             art,
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::from_white_alpha(58),
+            Color32::WHITE,
         );
     }
 
     painter.line_segment(
         [Pos2::new(sw, screen.top()), Pos2::new(sw, screen.bottom())],
         Stroke::new(1.0, BORDER),
-    );
-
-    // Gold hairline that closes the top bar.
-    let y = screen.top() + TOP_BAR_H;
-    let right = screen.right();
-    let mid = Pos2::new(sw + (right - sw) * 0.5, y);
-    painter.line_segment([Pos2::new(sw, y), mid], Stroke::new(1.0, alpha(GOLD, 84)));
-    painter.line_segment(
-        [mid, Pos2::new(right, y)],
-        Stroke::new(1.0, alpha(GOLD, 22)),
     );
 }
 
@@ -163,27 +146,44 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                 }),
         )
         .show(ui, |ui| {
+            let rect = ui.max_rect();
+            let shade = Rect::from_min_size(rect.min, Vec2::new(430.0, rect.height()));
+            let mut mesh = egui::Mesh::default();
+            mesh.colored_vertex(
+                shade.left_top(),
+                Color32::from_rgba_unmultiplied(12, 14, 10, 110),
+            );
+            mesh.colored_vertex(
+                shade.left_bottom(),
+                Color32::from_rgba_unmultiplied(12, 14, 10, 110),
+            );
+            mesh.colored_vertex(shade.right_top(), Color32::TRANSPARENT);
+            mesh.colored_vertex(shade.right_bottom(), Color32::TRANSPARENT);
+            mesh.add_triangle(0, 1, 2);
+            mesh.add_triangle(1, 3, 2);
+            ui.painter().add(egui::Shape::mesh(mesh));
+
             ui.horizontal_centered(|ui| {
                 ui.vertical(|ui| {
                     ui.add_space(2.0);
-                    let overline = if app.dirty {
-                        "Borrador · guardando…"
-                    } else {
-                        "Borrador · guardado"
-                    };
-                    ui.label(RichText::new(overline).size(9.5).color(if app.dirty {
-                        GOLD
-                    } else {
-                        MUTED
-                    }));
+                    ui.horizontal(|ui| {
+                        let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+                        draw_star(ui.painter(), dot.center(), 4.0, GOLD);
+                        ui.label(RichText::new("Borrador").font(bold(9.5)).color(TEXT_SOFT));
+                    });
                     ui.add_space(1.0);
                     let mut name = app.comp().name.clone();
                     let response = ui.add(
                         egui::TextEdit::singleline(&mut name)
-                            .font(FontId::proportional(20.0))
+                            .font(bold(20.0))
                             .text_color(TEXT)
                             .frame(egui::Frame::NONE)
-                            .margin(Margin::symmetric(0, 1))
+                            .margin(Margin {
+                                left: -8,
+                                right: 0,
+                                top: 1,
+                                bottom: 1,
+                            })
                             .desired_width(340.0)
                             .hint_text("Nombre de la composición"),
                     );
@@ -194,7 +194,8 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                 });
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if gold_button(ui, "Guardar").clicked() {
+                    ui.spacing_mut().item_spacing.x = 12.0;
+                    if save_button(ui).clicked() {
                         save_now(app);
                     }
                     if outline_gold_button(ui, "Overlay").clicked() {
@@ -335,8 +336,9 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
                 }),
         )
         .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
             brand_row(app, ui, open);
-            ui.add_space(12.0);
+            ui.add_space(14.0);
             let divider = ui.available_rect_before_wrap();
             ui.painter().line_segment(
                 [
@@ -348,22 +350,28 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
             ui.add_space(19.0);
 
             if open {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("COMPOSICIONES")
-                            .size(9.5)
-                            .color(MUTED)
-                            .strong(),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(format!("{}", app.state.comps.len()))
-                                .size(8.5)
-                                .color(GOLD)
-                                .strong(),
-                        );
-                    });
-                });
+                let (head, _) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 16.0), Sense::hover());
+                ui.painter().text(
+                    head.left_center(),
+                    Align2::LEFT_CENTER,
+                    "COMPOSICIONES",
+                    bold(9.0),
+                    MUTED,
+                );
+                let pill = Rect::from_min_size(
+                    Pos2::new(head.right() - 22.0, head.center().y - 7.0),
+                    Vec2::new(22.0, 14.0),
+                );
+                ui.painter()
+                    .rect_filled(pill, CornerRadius::same(7), alpha(GOLD, 22));
+                ui.painter().text(
+                    pill.center(),
+                    Align2::CENTER_CENTER,
+                    format!("{}", app.state.comps.len()),
+                    bold(8.5),
+                    GOLD,
+                );
                 ui.add_space(10.0);
                 library_search(app, ui);
             } else {
@@ -373,7 +381,7 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
                     rect.center(),
                     Align2::CENTER_CENTER,
                     format!("{}", app.state.comps.len()),
-                    FontId::proportional(9.0),
+                    bold(9.0),
                     GOLD,
                 );
                 ui.add_space(10.0);
@@ -418,12 +426,13 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
                 .map(|(index, _)| index)
                 .collect();
 
-            let reserved = 40.0 + 10.0 + 46.0 + 10.0;
+            let reserved = 40.0 + 10.0 + 46.0 + 6.0;
             let list_height = (ui.available_height() - reserved).max(96.0);
             egui::ScrollArea::vertical()
                 .id_salt("library_scroll")
                 .max_height(list_height)
                 .auto_shrink([false, false])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                 .show(ui, |ui| {
                     if indices.is_empty() {
                         ui.label(RichText::new("Sin resultados").size(10.5).color(MUTED));
@@ -469,88 +478,80 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
 
 fn brand_row(app: &mut Shared, ui: &mut Ui, open: bool) {
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(width, if open { 48.0 } else { 92.0 }),
-        Sense::hover(),
-    );
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 48.0), Sense::hover());
     let painter = ui.painter();
-    let logo_size = if open { 30.0 } else { 32.0 };
-    let logo_x = if open {
-        rect.left()
-    } else {
-        rect.center().x - logo_size * 0.5
-    };
-    let logo = Rect::from_min_size(Pos2::new(logo_x, rect.top() + 8.0), Vec2::splat(logo_size));
-    crate::hex::stroke(&painter, logo, Stroke::new(1.4, GOLD));
-    painter.text(
-        logo.center(),
-        Align2::CENTER_CENTER,
-        "H",
-        FontId::proportional(if open { 13.0 } else { 12.0 }),
-        GOLD_BRIGHT,
-    );
+
+    // Angular gold mark: two peaks, like the Penpot brand.
+    let x = rect.left();
+    let y = rect.top() + 16.0;
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            Pos2::new(x, y + 18.0),
+            Pos2::new(x + 6.0, y),
+            Pos2::new(x + 15.0, y + 11.0),
+            Pos2::new(x + 10.0, y + 18.0),
+        ],
+        GOLD,
+        Stroke::NONE,
+    ));
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            Pos2::new(x + 15.0, y + 18.0),
+            Pos2::new(x + 24.0, y),
+            Pos2::new(x + 31.0, y + 18.0),
+        ],
+        GOLD,
+        Stroke::NONE,
+    ));
 
     if open {
         painter.text(
-            Pos2::new(rect.left() + 40.0, rect.top() + 7.0),
+            Pos2::new(rect.left() + 40.0, rect.top() + 6.0),
             Align2::LEFT_TOP,
             "HEXFORGE",
-            FontId::proportional(19.0),
+            bold(17.5),
             GOLD,
         );
         painter.text(
-            Pos2::new(rect.left() + 41.0, rect.top() + 32.0),
+            Pos2::new(rect.left() + 41.0, rect.top() + 31.0),
             Align2::LEFT_TOP,
             "TFT · SET 19",
-            FontId::proportional(8.5),
+            bold(8.5),
             MUTED,
         );
-
-        let button = Rect::from_min_size(
-            Pos2::new(rect.right() - 24.0, rect.top() + 12.0),
-            Vec2::splat(24.0),
-        );
-        let response = ui.interact(button, ui.id().with("sidebar_collapse"), Sense::click());
-        let hovered = response.hovered();
-        ui.painter().rect_filled(
-            button,
-            CornerRadius::same(7),
-            if hovered { GOLD_BRIGHT } else { GOLD },
-        );
-        chevron(ui.painter(), button.center(), GOLD_DEEP, true);
-        if response.clicked() {
-            app.set_sidebar_open(false);
-        }
-        response.on_hover_text("Colapsar sidebar");
-    } else {
-        let button = Rect::from_min_size(
-            Pos2::new(rect.center().x - 16.0, rect.top() + 56.0),
-            Vec2::splat(32.0),
-        );
-        let response = ui.interact(button, ui.id().with("sidebar_expand"), Sense::click());
-        let hovered = response.hovered();
-        ui.painter().rect_filled(
-            button,
-            CornerRadius::same(9),
-            if hovered { GOLD_BRIGHT } else { PANEL_3 },
-        );
-        ui.painter().rect_stroke(
-            button,
-            CornerRadius::same(9),
-            Stroke::new(1.0, if hovered { GOLD } else { BORDER }),
-            StrokeKind::Inside,
-        );
-        chevron(
-            ui.painter(),
-            button.center(),
-            if hovered { GOLD_DEEP } else { GOLD },
-            false,
-        );
-        if response.clicked() {
-            app.set_sidebar_open(true);
-        }
-        response.on_hover_text("Abrir sidebar");
     }
+
+    // Gold tab attached to the sidebar edge.
+    let tab = Rect::from_min_size(Pos2::new(rect.right() - 16.0, 0.0), Vec2::new(24.0, 24.0));
+    let response = ui.interact(
+        tab,
+        ui.id().with(if open {
+            "sidebar_collapse"
+        } else {
+            "sidebar_expand"
+        }),
+        Sense::click(),
+    );
+    let hovered = response.hovered();
+    ui.painter().rect_filled(
+        tab,
+        CornerRadius {
+            nw: 0,
+            sw: 8,
+            ne: 0,
+            se: 0,
+        },
+        if hovered { GOLD_BRIGHT } else { GOLD },
+    );
+    chevron(ui.painter(), tab.center(), GOLD_DEEP, open);
+    if response.clicked() {
+        app.set_sidebar_open(!open);
+    }
+    response.on_hover_text(if open {
+        "Colapsar sidebar"
+    } else {
+        "Abrir sidebar"
+    });
 }
 
 fn library_search(app: &mut Shared, ui: &mut Ui) {
@@ -670,26 +671,48 @@ fn comp_card(app: &mut Shared, ui: &mut Ui, index: usize, open: bool) {
         Pos2::new(rect.left() + 12.0, rect.top() + 10.0),
         Align2::LEFT_TOP,
         clip_text(&name, 26),
-        FontId::proportional(13.0),
+        bold(12.5),
         if is_active { TEXT } else { TEXT_SOFT },
     );
+    if is_active {
+        let pill = Rect::from_min_size(
+            Pos2::new(rect.left() + 12.0, rect.bottom() - 24.0),
+            Vec2::new(54.0, 14.0),
+        );
+        painter.rect_filled(pill, CornerRadius::same(7), alpha(GOLD, 22));
+        painter.text(
+            pill.center(),
+            Align2::CENTER_CENTER,
+            "Borrador",
+            bold(8.5),
+            GOLD,
+        );
+    } else {
+        let pill = Rect::from_min_size(
+            Pos2::new(rect.left() + 12.0, rect.bottom() - 24.0),
+            Vec2::new(44.0, 14.0),
+        );
+        painter.rect_filled(pill, CornerRadius::same(7), alpha(GREEN, 22));
+        painter.text(
+            pill.center(),
+            Align2::CENTER_CENTER,
+            "Saved",
+            bold(8.5),
+            GREEN,
+        );
+    }
     painter.text(
-        Pos2::new(rect.left() + 12.0, rect.bottom() - 12.0),
-        Align2::LEFT_BOTTOM,
-        if is_active { "En uso" } else { "Guardada" },
-        FontId::proportional(8.5),
-        if is_active { GOLD } else { GREEN },
-    );
-    painter.text(
-        Pos2::new(rect.left() + 76.0, rect.bottom() - 12.0),
+        Pos2::new(rect.left() + 72.0, rect.bottom() - 12.0),
         Align2::LEFT_BOTTOM,
         format!("{with_items} con ítems"),
         FontId::proportional(9.5),
         MUTED_2,
     );
-    if is_active {
-        painter.circle_filled(Pos2::new(rect.right() - 12.0, rect.top() + 12.0), 2.6, GOLD);
-    }
+    painter.circle_filled(
+        Pos2::new(rect.right() - 12.0, rect.top() + 14.0),
+        2.6,
+        if is_active { GOLD } else { GREEN },
+    );
 
     if response.clicked() {
         app.select_comp(index);
@@ -697,6 +720,9 @@ fn comp_card(app: &mut Shared, ui: &mut Ui, index: usize, open: bool) {
 }
 
 fn initials(name: &str) -> String {
+    if name.eq_ignore_ascii_case("Karthus") {
+        return "KH".to_string();
+    }
     let mut chars = name
         .split_whitespace()
         .next()
@@ -715,11 +741,7 @@ fn theme_box(ui: &mut Ui, open: bool) {
         Sense::hover(),
     );
     let painter = ui.painter();
-    painter.rect_filled(
-        rect,
-        CornerRadius::same(12),
-        Color32::from_rgba_unmultiplied(17, 20, 27, 230),
-    );
+    painter.rect_filled(rect, CornerRadius::same(12), Color32::from_rgb(17, 20, 27));
     painter.rect_stroke(
         rect,
         CornerRadius::same(12),
@@ -727,26 +749,30 @@ fn theme_box(ui: &mut Ui, open: bool) {
         StrokeKind::Inside,
     );
     if open {
+        painter.circle_filled(Pos2::new(rect.left() + 12.0, rect.center().y), 6.5, GOLD);
         painter.text(
-            Pos2::new(rect.left() + 12.0, rect.top() + 7.0),
+            Pos2::new(rect.left() + 34.0, rect.top() + 7.0),
             Align2::LEFT_TOP,
             "TEMA VISUAL",
-            FontId::proportional(8.0),
+            bold(8.0),
             MUTED_2,
         );
         painter.text(
-            Pos2::new(rect.left() + 12.0, rect.bottom() - 8.0),
+            Pos2::new(rect.left() + 34.0, rect.bottom() - 8.0),
             Align2::LEFT_BOTTOM,
             "Neutro · Dorado",
             FontId::proportional(11.0),
             Color32::from_rgb(185, 192, 204),
         );
-        let dots = [GOLD, Color32::from_rgb(154, 166, 188), BORDER];
-        let mut x = rect.right() - 12.0;
-        for color in dots.iter().rev() {
-            painter.circle_filled(Pos2::new(x, rect.center().y), 3.2, *color);
-            x -= 9.0;
-        }
+        let c = Pos2::new(rect.right() - 10.0, rect.center().y);
+        painter.line_segment(
+            [c + Vec2::new(-4.0, -2.0), c + Vec2::new(0.0, 2.0)],
+            Stroke::new(1.2, MUTED),
+        );
+        painter.line_segment(
+            [c + Vec2::new(0.0, 2.0), c + Vec2::new(4.0, -2.0)],
+            Stroke::new(1.2, MUTED),
+        );
     } else {
         painter.circle_filled(rect.center(), 8.0, GOLD);
         painter.circle_filled(
@@ -805,7 +831,8 @@ fn synergy_card(app: &mut Shared, ui: &mut Ui, height: f32) {
 
     let units = app.stage_ref().filled();
     child.horizontal(|ui| {
-        ui.label(RichText::new("SINERGIAS").size(9.0).color(MUTED).strong());
+        section_bar(ui);
+        ui.label(RichText::new("SINERGIAS").font(bold(9.0)).color(MUTED));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
                 RichText::new(format!("{units} unidades"))
@@ -814,7 +841,7 @@ fn synergy_card(app: &mut Shared, ui: &mut Ui, height: f32) {
             );
         });
     });
-    child.add_space(10.0);
+    child.add_space(6.0);
 
     let rows: Vec<RowView> = {
         let board = &app.stage_ref().board;
@@ -852,6 +879,7 @@ fn synergy_card(app: &mut Shared, ui: &mut Ui, height: f32) {
         .id_salt("synergy_scroll")
         .max_height(scroll_h)
         .auto_shrink([false, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .show(&mut child, |ui| {
             if rows.is_empty() {
                 ui.add_space(10.0);
@@ -863,7 +891,7 @@ fn synergy_card(app: &mut Shared, ui: &mut Ui, height: f32) {
             }
             for row in rows {
                 synergy_row(app, ui, row);
-                ui.add_space(10.0);
+                ui.add_space(8.0);
             }
         });
 }
@@ -910,6 +938,14 @@ fn synergy_row(app: &mut Shared, ui: &mut Ui, row: RowView) {
         StrokeKind::Inside,
     );
 
+    painter.rect_filled(
+        Rect::from_min_size(
+            rect.left_top() + Vec2::new(1.0, 8.0),
+            Vec2::new(2.5, rect.height() - 16.0),
+        ),
+        CornerRadius::same(1),
+        if row.active { tier } else { MUTED_2 },
+    );
     let mono = Rect::from_min_size(rect.left_top() + Vec2::new(8.0, 9.0), Vec2::splat(26.0));
     painter.rect_filled(
         mono,
@@ -920,7 +956,7 @@ fn synergy_row(app: &mut Shared, ui: &mut Ui, row: RowView) {
         mono.center(),
         Align2::CENTER_CENTER,
         initials(&row.name),
-        FontId::proportional(9.5),
+        bold(9.5),
         if row.active { tier } else { MUTED_2 },
     );
 
@@ -929,7 +965,7 @@ fn synergy_row(app: &mut Shared, ui: &mut Ui, row: RowView) {
         Pos2::new(text_x, rect.top() + 8.0),
         Align2::LEFT_TOP,
         &row.name,
-        FontId::proportional(11.5),
+        bold(11.5),
         if row.active { TEXT } else { MUTED },
     );
     painter.text(
@@ -1027,13 +1063,15 @@ fn inspector_card(app: &mut Shared, ui: &mut Ui, height: f32) {
         .id_salt("inspector_scroll")
         .max_height(scroll_h)
         .auto_shrink([false, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .show(&mut child, |ui| inspector(app, ui));
 }
 
 fn inspector(app: &mut Shared, ui: &mut Ui) {
     let Some(index) = app.selected else {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("DETALLE").size(9.5).color(MUTED).strong());
+            section_bar(ui);
+            ui.label(RichText::new("DETALLE").font(bold(9.5)).color(MUTED));
         });
         ui.add_space(10.0);
 
@@ -1058,7 +1096,7 @@ fn inspector(app: &mut Shared, ui: &mut Ui) {
             Pos2::new(empty.left() + 42.0, empty.top() + 13.0),
             Align2::LEFT_TOP,
             "Sin selección",
-            FontId::proportional(11.5),
+            bold(11.5),
             TEXT_SOFT,
         );
         painter.text(
@@ -1073,9 +1111,8 @@ fn inspector(app: &mut Shared, ui: &mut Ui) {
         let mut stage_notes = app.stage_ref().notes.clone();
         ui.label(
             RichText::new("Notas de la etapa")
-                .size(10.0)
-                .color(TEXT_SOFT)
-                .strong(),
+                .font(bold(10.0))
+                .color(TEXT_SOFT),
         );
         ui.add_space(4.0);
         Frame::new()
@@ -1103,9 +1140,8 @@ fn inspector(app: &mut Shared, ui: &mut Ui) {
         let mut comp_notes = app.comp().notes.clone();
         ui.label(
             RichText::new("Notas generales")
-                .size(10.0)
-                .color(TEXT_SOFT)
-                .strong(),
+                .font(bold(10.0))
+                .color(TEXT_SOFT),
         );
         ui.add_space(4.0);
         Frame::new()
@@ -1144,7 +1180,8 @@ fn inspector(app: &mut Shared, ui: &mut Ui) {
     };
 
     ui.horizontal(|ui| {
-        ui.label(RichText::new("DETALLE").size(9.5).color(MUTED).strong());
+        section_bar(ui);
+        ui.label(RichText::new("DETALLE").font(bold(9.5)).color(MUTED));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
                 RichText::new(format!("{}g", champ.cost))
@@ -1184,7 +1221,7 @@ fn inspector(app: &mut Shared, ui: &mut Ui) {
                     .size(9.5)
                     .color(MUTED),
             );
-            ui.label(RichText::new(&champ.name).size(15.0).color(TEXT).strong());
+            ui.label(RichText::new(&champ.name).font(bold(15.0)).color(TEXT));
             ui.horizontal_wrapped(|ui| {
                 for trait_slug in &champ.traits {
                     if let Some(tr) = app.data.trait_by_slug(trait_slug) {
@@ -1381,7 +1418,7 @@ fn central_panel(app: &mut Shared, ui: &mut Ui) {
                 .fill(Color32::TRANSPARENT)
                 .inner_margin(Margin {
                     left: 24,
-                    right: 24,
+                    right: 0,
                     top: 20,
                     bottom: 20,
                 }),
@@ -1390,9 +1427,9 @@ fn central_panel(app: &mut Shared, ui: &mut Ui) {
             let avail_h = (ui.available_height() - 20.0).max(300.0);
             let card_w = ui.available_width();
             let content_w = (card_w - 24.0).max(200.0);
-            let by_width = ((content_w - 39.0) / 7.5).clamp(46.0, 70.0);
-            let by_height = ((avail_h - 408.0) / 4.545).clamp(46.0, 70.0);
-            let cell = by_width.min(by_height).clamp(46.0, 70.0);
+            let by_width = ((content_w - 39.0) / 7.5).clamp(46.0, 72.0);
+            let by_height = ((avail_h - 408.0) / 4.545).clamp(46.0, 72.0);
+            let cell = by_width.min(by_height).clamp(46.0, 72.0);
             let grid_h = cell / 0.88 * 4.0 + 18.0;
             let board_h = grid_h + 114.0;
 
@@ -1403,7 +1440,33 @@ fn central_panel(app: &mut Shared, ui: &mut Ui) {
         });
 }
 
+fn section_bar(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(3.0, 10.0), Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::same(1), GOLD);
+    ui.add_space(1.0);
+}
+
 fn panel_icon(painter: &egui::Painter, rect: Rect, kind: &str) {
+    if kind == "board" {
+        let hex = Rect::from_center_size(rect.center(), Vec2::splat(24.0));
+        crate::hex::stroke(painter, hex, Stroke::new(1.4, GOLD));
+        let s = 3.4;
+        let gap = 2.4;
+        for row in 0..2 {
+            for col in 0..2 {
+                let cell = Rect::from_min_size(
+                    Pos2::new(
+                        rect.center().x - s - gap * 0.5 + col as f32 * (s + gap),
+                        rect.center().y - s - gap * 0.5 + row as f32 * (s + gap),
+                    ),
+                    Vec2::splat(s),
+                );
+                painter.rect_filled(cell, CornerRadius::same(1), GOLD);
+            }
+        }
+        return;
+    }
+
     painter.rect_filled(rect, CornerRadius::same(8), Color32::from_rgb(22, 26, 33));
     painter.rect_stroke(
         rect,
@@ -1411,37 +1474,12 @@ fn panel_icon(painter: &egui::Painter, rect: Rect, kind: &str) {
         Stroke::new(1.0, BORDER),
         StrokeKind::Inside,
     );
-    match kind {
-        "board" => {
-            let s = 4.5;
-            let gap = 2.5;
-            for row in 0..2 {
-                for col in 0..2 {
-                    let cell = Rect::from_min_size(
-                        Pos2::new(
-                            rect.center().x - s - gap * 0.5 + col as f32 * (s + gap),
-                            rect.center().y - s - gap * 0.5 + row as f32 * (s + gap),
-                        ),
-                        Vec2::splat(s),
-                    );
-                    painter.rect_stroke(
-                        cell,
-                        CornerRadius::same(1),
-                        Stroke::new(1.0, GOLD),
-                        StrokeKind::Inside,
-                    );
-                }
-            }
-        }
-        _ => {
-            for offset in [-5.0, 0.0, 5.0] {
-                painter.circle_filled(
-                    Pos2::new(rect.center().x + offset, rect.center().y),
-                    2.0,
-                    GOLD,
-                );
-            }
-        }
+    for offset in [-5.0, 0.0, 5.0] {
+        painter.circle_filled(
+            Pos2::new(rect.center().x + offset, rect.center().y),
+            2.0,
+            GOLD,
+        );
     }
 }
 
@@ -1473,7 +1511,7 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
         Pos2::new(head.left() + 36.0, head.top() + 1.0),
         Align2::LEFT_TOP,
         "TABLERO",
-        FontId::proportional(10.0),
+        bold(10.0),
         TEXT_SOFT,
     );
     child.painter().text(
@@ -1483,8 +1521,8 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
             "Etapa {} · {units} unidades",
             stage_phrase(app.stage.as_str())
         ),
-        FontId::proportional(8.5),
-        MUTED_2,
+        bold(8.5),
+        alpha(GOLD, 210),
     );
 
     let stage_w = (content_w - 194.0 - 128.0 - 20.0).clamp(150.0, 216.0);
@@ -1651,7 +1689,7 @@ fn stage_control(app: &mut Shared, ui: &Ui, rect: Rect) {
             seg.center(),
             Align2::CENTER_CENTER,
             stage_short(stage.as_str()),
-            FontId::proportional(9.5),
+            bold(9.5),
             if selected {
                 GOLD_DEEP
             } else if response.hovered() {
@@ -1691,7 +1729,7 @@ fn unit_meter(ui: &Ui, rect: Rect, units: usize) {
         Pos2::new(rect.right() - 8.0, rect.center().y),
         Align2::RIGHT_CENTER,
         format!("{units}/10"),
-        FontId::proportional(9.5),
+        bold(9.5),
         if units > 10 { RED } else { TEXT_SOFT },
     );
 }
@@ -1730,6 +1768,10 @@ fn board_more_menu(app: &mut Shared, response: &Response) {
             ui.close();
         }
         ui.separator();
+        if ui.checkbox(&mut app.portraits, "Usar retratos").changed() {
+            app.state.settings.portraits = app.portraits;
+            app.mark_dirty();
+        }
         if ui.button("Ajustes del overlay").clicked() {
             app.overlay_settings = !app.overlay_settings;
             ui.close();
@@ -1900,10 +1942,33 @@ fn draw_unit_cell(
             rect.bottom() - rect.height() * 0.08,
         ),
     );
-    if let Some(texture) = app.assets.champion(ui.ctx(), &unit.champion_slug) {
-        crate::hex::image(painter, texture.id(), img, 1.07, Color32::WHITE);
+    if app.portraits {
+        if let Some(texture) = app.assets.champion(ui.ctx(), &unit.champion_slug) {
+            crate::hex::image(painter, texture.id(), img, 1.07, Color32::WHITE);
+        } else {
+            crate::hex::fill(painter, img, PANEL_2);
+        }
     } else {
-        crate::hex::fill(painter, img, PANEL_2);
+        let mark = app
+            .data
+            .champion(&unit.champion_slug)
+            .map(|champ| initials(&champ.name))
+            .unwrap_or_else(|| "?".to_string());
+        let center = rect.center() + Vec2::new(0.0, -4.0);
+        painter.text(
+            center + Vec2::new(1.0, 1.5),
+            Align2::CENTER_CENTER,
+            &mark,
+            bold(20.0),
+            Color32::from_rgba_unmultiplied(0, 0, 0, 90),
+        );
+        painter.text(
+            center,
+            Align2::CENTER_CENTER,
+            &mark,
+            bold(20.0),
+            Color32::WHITE,
+        );
     }
 
     let stroke_color = if selected || drop_target {
@@ -2011,7 +2076,7 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
         Pos2::new(head.left() + 36.0, head.top() + 1.0),
         Align2::LEFT_TOP,
         "BANCO",
-        FontId::proportional(10.0),
+        bold(10.0),
         TEXT_SOFT,
     );
     let subtitle = if app.picker_mode == PickerMode::Champions {
@@ -2030,7 +2095,7 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
     let compact = content_w < 640.0;
     let tabs_x = if compact { 160.0 } else { 194.0 };
     let tabs_w = if compact { 150.0 } else { 168.0 };
-    let filter_w = if compact { 112.0 } else { 128.0 };
+    let filter_w = if compact { 112.0 } else { 176.0 };
     let tabs_rect = Rect::from_min_size(
         Pos2::new(head.left() + tabs_x, head.top() + 4.0),
         Vec2::new(tabs_w, 28.0),
@@ -2038,8 +2103,8 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
     picker_tabs(app, &mut child, tabs_rect);
 
     let search_x = tabs_rect.right() + 8.0;
-    let fixed = tabs_x + tabs_w + 8.0 + filter_w + 8.0;
-    let search_w = (content_w - fixed).clamp(70.0, 240.0);
+    let fixed = tabs_x + tabs_w + 8.0 + filter_w + 38.0;
+    let search_w = (content_w - fixed).clamp(70.0, 220.0);
     let search_rect = Rect::from_min_size(
         Pos2::new(search_x, head.top() + 4.0),
         Vec2::new(search_w, 28.0),
@@ -2049,6 +2114,13 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
     let filter_rect = Rect::from_min_size(
         Pos2::new(head.right() - filter_w, head.top() + 4.0),
         Vec2::new(filter_w, 28.0),
+    );
+    child.painter().text(
+        Pos2::new(filter_rect.left() - 34.0, head.center().y),
+        Align2::LEFT_CENTER,
+        "TIPO",
+        bold(8.5),
+        MUTED_2,
     );
     picker_filter(app, &mut child, filter_rect);
 
@@ -2068,6 +2140,7 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
             .id_salt("picker_scroll")
             .max_height(body_h)
             .auto_shrink([false, false])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .show(&mut body, |ui| match app.picker_mode {
                 PickerMode::Champions => champion_picker(app, ui, clip_bottom),
                 PickerMode::Items => item_picker(app, ui, clip_bottom),
@@ -2083,6 +2156,12 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
                 .iter()
                 .filter(|c| !c.hidden)
                 .filter(|c| app.cost_filter.map(|cost| c.cost == cost).unwrap_or(true))
+                .filter(|c| {
+                    app.type_filter
+                        .as_ref()
+                        .map(|slug| c.traits.contains(slug))
+                        .unwrap_or(true)
+                })
                 .filter(|c| {
                     query.is_empty()
                         || c.name.to_lowercase().contains(&query)
@@ -2251,28 +2330,30 @@ fn picker_filter(app: &mut Shared, ui: &mut Ui, rect: Rect) {
     match app.picker_mode {
         PickerMode::Champions => {
             let selected = app
-                .cost_filter
-                .map(|cost| format!("Coste {cost}"))
-                .unwrap_or_else(|| "Todos los costes".to_string());
-            egui::ComboBox::from_id_salt("cost_filter")
-                .width((rect.width() - 16.0).max(80.0))
+                .type_filter
+                .as_deref()
+                .and_then(|slug| app.data.trait_by_slug(slug))
+                .map(|tr| tr.name.clone())
+                .unwrap_or_else(|| "Todos los tipos".to_string());
+            egui::ComboBox::from_id_salt("type_filter")
+                .width((rect.width() - 34.0).max(80.0))
                 .selected_text(RichText::new(selected).size(9.5))
                 .show_ui(&mut child, |ui| {
                     if ui
-                        .selectable_label(app.cost_filter.is_none(), "Todos los costes")
+                        .selectable_label(app.type_filter.is_none(), "Todos los tipos")
                         .clicked()
                     {
-                        app.cost_filter = None;
+                        app.type_filter = None;
                     }
-                    for cost in [1u8, 2, 3, 4, 5, 7] {
+                    for tr in &app.data.traits {
                         if ui
                             .selectable_label(
-                                app.cost_filter == Some(cost),
-                                format!("Coste {cost}  ·  {cost}g"),
+                                app.type_filter.as_deref() == Some(&tr.slug),
+                                &tr.name,
                             )
                             .clicked()
                         {
-                            app.cost_filter = Some(cost);
+                            app.type_filter = Some(tr.slug.clone());
                         }
                     }
                 });
@@ -2313,11 +2394,18 @@ fn champion_picker(app: &mut Shared, ui: &mut Ui, clip_bottom: f32) {
     let data: &'static crate::data::Data = app.data;
     let query = app.search.trim().to_lowercase();
     let cost_filter = app.cost_filter;
+    let type_filter = app.type_filter.clone();
     let mut champions: Vec<&'static crate::data::Champion> = data
         .champions
         .iter()
         .filter(|champ| !champ.hidden)
         .filter(|champ| cost_filter.map(|c| champ.cost == c).unwrap_or(true))
+        .filter(|champ| {
+            type_filter
+                .as_ref()
+                .map(|slug| champ.traits.contains(slug))
+                .unwrap_or(true)
+        })
         .filter(|champ| {
             if query.is_empty() {
                 return true;
@@ -2393,7 +2481,7 @@ fn cost_group(
             Pos2::new(header.left() + 24.0, header.center().y),
             Align2::LEFT_CENTER,
             format!("COSTE {cost}"),
-            FontId::proportional(10.0),
+            bold(10.0),
             TEXT_SOFT,
         );
         painter.text(
@@ -2450,15 +2538,30 @@ fn champion_card(app: &mut Shared, ui: &mut Ui, champ: &crate::data::Champion, c
     );
 
     let portrait = Rect::from_min_size(rect.left_top() + Vec2::new(11.0, 5.0), Vec2::splat(46.0));
-    painter.rect_filled(portrait, CornerRadius::same(7), alpha(color, 30));
-    if let Some(texture) = app.assets.champion(ui.ctx(), &champ.slug) {
-        painter.image(
-            texture.id(),
-            portrait,
-            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::WHITE,
-        );
+    if app.portraits {
+        painter.rect_filled(portrait, CornerRadius::same(7), alpha(color, 30));
+        if let Some(texture) = app.assets.champion(ui.ctx(), &champ.slug) {
+            painter.image(
+                texture.id(),
+                portrait,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        } else {
+            painter.text(
+                portrait.center(),
+                Align2::CENTER_CENTER,
+                initials(&champ.name),
+                bold(14.0),
+                Color32::WHITE,
+            );
+        }
     } else {
+        painter.rect_filled(
+            portrait,
+            CornerRadius::same(7),
+            crate::hex::mix(color, Color32::from_rgb(10, 12, 18), 0.55),
+        );
         painter.text(
             portrait.center(),
             Align2::CENTER_CENTER,
@@ -2483,7 +2586,7 @@ fn champion_card(app: &mut Shared, ui: &mut Ui, champ: &crate::data::Champion, c
         Pos2::new(rect.center().x, rect.bottom() - 5.0),
         Align2::CENTER_BOTTOM,
         clip_text(&champ.name, 12),
-        FontId::proportional(9.0),
+        bold(9.0),
         if hovered {
             TEXT
         } else {
@@ -2595,7 +2698,7 @@ fn item_card(app: &mut Shared, ui: &mut Ui, item: &crate::data::Item, clip_botto
         Pos2::new(rect.center().x, rect.bottom() - 5.0),
         Align2::CENTER_BOTTOM,
         clip_text(&item.name, 12),
-        FontId::proportional(9.0),
+        bold(9.0),
         if hovered {
             TEXT
         } else {
@@ -2701,28 +2804,51 @@ fn toast(app: &mut Shared, ctx: &egui::Context) {
 
 // ---------------------------------------------------------------- widgets
 
-pub fn gold_button(ui: &mut Ui, text: &str) -> Response {
-    primary_button(ui, text, 36.0)
+fn save_button(ui: &mut Ui) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(83.0, 36.0), Sense::click());
+    let hovered = response.hovered();
+    let painter = ui.painter();
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(10),
+        if hovered { GOLD_BRIGHT } else { GOLD },
+    );
+    let c = Pos2::new(rect.left() + 17.0, rect.center().y);
+    painter.line_segment(
+        [c + Vec2::new(-3.5, 0.0), c + Vec2::new(-1.0, 3.0)],
+        Stroke::new(1.5, GOLD_DEEP),
+    );
+    painter.line_segment(
+        [c + Vec2::new(-1.0, 3.0), c + Vec2::new(4.0, -3.0)],
+        Stroke::new(1.5, GOLD_DEEP),
+    );
+    painter.text(
+        Pos2::new(rect.left() + 28.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        "Guardar",
+        bold(11.0),
+        GOLD_DEEP,
+    );
+    response
 }
 
 fn primary_button(ui: &mut Ui, text: &str, height: f32) -> Response {
     ui.add(
         egui::Button::new(
             RichText::new(text)
-                .size(if height > 32.0 { 11.5 } else { 10.5 })
-                .color(GOLD_DEEP)
-                .strong(),
+                .font(bold(if height > 32.0 { 11.5 } else { 10.5 }))
+                .color(GOLD_DEEP),
         )
         .fill(GOLD)
         .stroke(Stroke::NONE)
         .corner_radius(CornerRadius::same(10))
-        .min_size(Vec2::new(0.0, height)),
+        .min_size(Vec2::new(ui.available_width(), height)),
     )
 }
 
 fn outline_gold_button(ui: &mut Ui, text: &str) -> Response {
     ui.add(
-        egui::Button::new(RichText::new(text).size(10.5).color(GOLD).strong())
+        egui::Button::new(RichText::new(text).font(bold(10.5)).color(GOLD))
             .fill(Color32::TRANSPARENT)
             .stroke(Stroke::new(1.0, alpha(GOLD, 72)))
             .corner_radius(CornerRadius::same(10))

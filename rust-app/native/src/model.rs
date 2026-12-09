@@ -183,6 +183,8 @@ pub struct Settings {
     pub last_comp_id: Option<String>,
     #[serde(default = "default_true")]
     pub sidebar_open: bool,
+    #[serde(default)]
+    pub portraits: bool,
 }
 
 fn default_alpha() -> f32 {
@@ -204,6 +206,7 @@ impl Default for Settings {
             overlay_stage: HashMap::new(),
             last_comp_id: None,
             sidebar_open: true,
+            portraits: false,
         }
     }
 }
@@ -232,7 +235,10 @@ impl State {
         Self {
             version: 1,
             comps: if with_sample {
-                vec![sample_comp()]
+                let pentakill = sample_comp();
+                let mut test = sample_comp();
+                test.name = "Test · Ejemplo".to_string();
+                vec![pentakill, test]
             } else {
                 Vec::new()
             },
@@ -364,26 +370,10 @@ fn sample_comp() -> Comp {
         2,
         &["guinsoos-rageblade", "bloodthirster", "titans-resolve"],
     ));
-    late.board[22] = Some(Unit::new(
-        "viego",
-        2,
-        &["infinity-edge", "hand-of-justice", "edge-of-night"],
-    ));
-    late.board[23] = Some(Unit::new(
-        "kayle",
-        2,
-        &["guinsoos-rageblade", "jeweled-gauntlet", "guardbreaker"],
-    ));
-    late.board[24] = Some(Unit::new(
-        "gnar",
-        2,
-        &["guinsoos-rageblade", "giant-slayer", "hextech-gunblade"],
-    ));
-    late.board[26] = Some(Unit::new(
-        "karthus",
-        2,
-        &["blue-buff2", "jeweled-gauntlet", "giant-slayer"],
-    ));
+    late.board[22] = Some(Unit::new("viego", 2, &[]));
+    late.board[23] = Some(Unit::new("kayle", 2, &[]));
+    late.board[24] = Some(Unit::new("gnar", 2, &[]));
+    late.board[26] = Some(Unit::new("karthus", 2, &[]));
     late.notes =
         "Pentakill 7 activo. Mantén a Mordekaiser delante y a Kayle/Gnar protegidos.".to_string();
 

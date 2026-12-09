@@ -32,6 +32,7 @@ pub struct Shared {
     pub picker_mode: PickerMode,
     pub search: String,
     pub cost_filter: Option<u8>,
+    pub type_filter: Option<String>,
     pub item_category: String,
     pub lib_search: String,
     pub drag: Option<Drag>,
@@ -45,6 +46,7 @@ pub struct Shared {
     pub overlay_settings: bool,
     pub sidebar_open: bool,
     pub right_panel_open: bool,
+    pub portraits: bool,
 }
 
 impl Shared {
@@ -59,6 +61,7 @@ impl Shared {
             .unwrap_or(0)
             .min(state.comps.len().saturating_sub(1));
         let sidebar_open = state.settings.sidebar_open;
+        let portraits = state.settings.portraits;
         let comp = &state.comps[active];
         let stage = if comp.stages.late.filled() > 0 {
             StageId::Late
@@ -77,6 +80,7 @@ impl Shared {
             picker_mode: PickerMode::Champions,
             search: String::new(),
             cost_filter: None,
+            type_filter: None,
             item_category: "completed".to_string(),
             lib_search: String::new(),
             drag: None,
@@ -90,6 +94,7 @@ impl Shared {
             overlay_settings: false,
             sidebar_open,
             right_panel_open: true,
+            portraits,
         }
     }
 

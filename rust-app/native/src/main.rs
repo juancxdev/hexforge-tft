@@ -36,6 +36,7 @@ struct Hexforge {
 
 impl Hexforge {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        install_fonts(&cc.egui_ctx);
         cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
         cc.egui_ctx.all_styles_mut(|style| {
             style.visuals = egui::Visuals::dark();
@@ -117,13 +118,47 @@ impl eframe::App for Hexforge {
     }
 }
 
+fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+
+    if let Ok(bytes) = std::fs::read("C:\\Windows\\Fonts\\segoeui.ttf") {
+        fonts
+            .font_data
+            .insert("segoe".to_owned(), egui::FontData::from_owned(bytes).into());
+        fonts
+            .families
+            .get_mut(&egui::FontFamily::Proportional)
+            .map(|family| family.insert(0, "segoe".to_owned()));
+    }
+
+    let proportional = fonts
+        .families
+        .get(&egui::FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+
+    let mut bold_family = proportional.clone();
+    if let Ok(bytes) = std::fs::read("C:\\Windows\\Fonts\\seguisb.ttf") {
+        fonts.font_data.insert(
+            "segoe_semibold".to_owned(),
+            egui::FontData::from_owned(bytes).into(),
+        );
+        bold_family.insert(0, "segoe_semibold".to_owned());
+    }
+    fonts
+        .families
+        .insert(egui::FontFamily::Name("bold".into()), bold_family);
+
+    ctx.set_fonts(fonts);
+}
+
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Hexforge · TFT Comp Studio")
-            .with_inner_size([1360.0, 860.0])
+            .with_inner_size([1600.0, 1000.0])
             .with_min_inner_size([1280.0, 800.0])
-            .with_maximized(true)
+            .with_max_inner_size([1600.0, 1000.0])
             .with_transparent(true),
         ..Default::default()
     };

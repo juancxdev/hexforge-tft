@@ -40,14 +40,38 @@ impl Hexforge {
         cc.egui_ctx.all_styles_mut(|style| {
             style.visuals = egui::Visuals::dark();
             style.visuals.panel_fill = theme::BG;
-            style.visuals.window_fill = theme::PANEL;
-            style.visuals.extreme_bg_color = theme::BG_2;
+            style.visuals.window_fill = theme::BG_2;
+            style.visuals.extreme_bg_color = theme::INPUT;
             style.visuals.faint_bg_color = theme::PANEL_2;
+            style.visuals.override_text_color = Some(theme::TEXT_SOFT);
+            style.visuals.selection.bg_fill = theme::alpha(theme::GOLD, 54);
+            style.visuals.selection.stroke = egui::Stroke::new(1.0, theme::GOLD);
+
+            style.visuals.widgets.noninteractive.bg_fill = theme::PANEL_2;
             style.visuals.widgets.noninteractive.bg_stroke =
-                egui::Stroke::new(1.0, theme::line(18));
-            style.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, theme::line(20));
+                egui::Stroke::new(1.0, theme::BORDER_SOFT);
+            style.visuals.widgets.noninteractive.fg_stroke =
+                egui::Stroke::new(1.0, theme::TEXT_SOFT);
+
+            style.visuals.widgets.inactive.bg_fill = theme::INPUT;
+            style.visuals.widgets.inactive.weak_bg_fill = theme::INPUT;
+            style.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, theme::BORDER);
+            style.visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, theme::TEXT_SOFT);
+
+            style.visuals.widgets.hovered.bg_fill = theme::PANEL_3;
+            style.visuals.widgets.hovered.weak_bg_fill = theme::PANEL_3;
+            style.visuals.widgets.hovered.bg_stroke =
+                egui::Stroke::new(1.0, theme::alpha(theme::GOLD, 120));
+            style.visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, theme::TEXT);
+
+            style.visuals.widgets.active.bg_fill = theme::GOLD;
+            style.visuals.widgets.active.weak_bg_fill = theme::GOLD;
+            style.visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, theme::GOLD);
+            style.visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0, theme::GOLD_DEEP);
+
             style.spacing.item_spacing = egui::vec2(6.0, 5.0);
             style.spacing.button_padding = egui::vec2(9.0, 4.0);
+            style.spacing.interact_size.y = 26.0;
         });
 
         Self {
@@ -97,8 +121,8 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Hexforge · TFT Comp Studio")
-            .with_inner_size([1280.0, 820.0])
-            .with_min_inner_size([1180.0, 720.0])
+            .with_inner_size([1360.0, 860.0])
+            .with_min_inner_size([1280.0, 800.0])
             .with_maximized(true)
             .with_transparent(true),
         ..Default::default()

@@ -43,6 +43,8 @@ pub struct Shared {
     pub last_change: Option<Instant>,
     pub last_saved: Option<Instant>,
     pub overlay_settings: bool,
+    pub sidebar_open: bool,
+    pub right_panel_open: bool,
 }
 
 impl Shared {
@@ -56,6 +58,7 @@ impl Shared {
             .and_then(|id| state.comp_index(id))
             .unwrap_or(0)
             .min(state.comps.len().saturating_sub(1));
+        let sidebar_open = state.settings.sidebar_open;
         let comp = &state.comps[active];
         let stage = if comp.stages.late.filled() > 0 {
             StageId::Late
@@ -85,7 +88,19 @@ impl Shared {
             last_change: None,
             last_saved: None,
             overlay_settings: false,
+            sidebar_open,
+            right_panel_open: true,
         }
+    }
+
+    pub fn set_sidebar_open(&mut self, open: bool) {
+        if self.sidebar_open == open {
+            return;
+        }
+        self.sidebar_open = open;
+        self.state.settings.sidebar_open = open;
+        self.dirty = true;
+        self.last_change = Some(Instant::now());
     }
 
     pub fn comp(&self) -> &Comp {
@@ -239,7 +254,11 @@ impl Shared {
             self.toast("Selecciona un campeón del tablero", true);
             return;
         };
-        let (count, duplicated) = match self.stage_ref().board.get(index).and_then(|slot| slot.as_ref())
+        let (count, duplicated) = match self
+            .stage_ref()
+            .board
+            .get(index)
+            .and_then(|slot| slot.as_ref())
         {
             None => {
                 self.toast("Esa casilla está vacía", true);
@@ -333,7 +352,10 @@ impl Shared {
         self.selected = None;
         self.mark_dirty();
         self.toast(
-            format!("Tablero copiado desde {}", crate::theme::stage_short(from.as_str())),
+            format!(
+                "Tablero copiado desde {}",
+                crate::theme::stage_short(from.as_str())
+            ),
             false,
         );
     }

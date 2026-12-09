@@ -3,8 +3,8 @@ use crate::app::Shared;
 use crate::model::StageId;
 use crate::theme::*;
 use egui::{
-    Align2, Color32, CornerRadius, FontId, Margin, Pos2, Rect, RichText, Sense, Stroke,
-    StrokeKind, Ui, Vec2,
+    Align2, Color32, CornerRadius, FontId, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind,
+    Ui, Vec2,
 };
 
 pub fn draw(ui: &mut Ui, app: &mut Shared) {
@@ -55,7 +55,8 @@ fn header(ui: &mut Ui, app: &mut Shared) {
         for row in 0..4 {
             for col in 0..2 {
                 painter.circle_filled(
-                    drag_rect.left_top() + Vec2::new(4.0 + col as f32 * 4.0, 4.0 + row as f32 * 4.0),
+                    drag_rect.left_top()
+                        + Vec2::new(4.0 + col as f32 * 4.0, 4.0 + row as f32 * 4.0),
                     0.8,
                     MUTED,
                 );
@@ -103,7 +104,10 @@ fn header(ui: &mut Ui, app: &mut Shared) {
             let close = ui.add(
                 egui::Button::new(RichText::new("×").size(12.0).color(MUTED))
                     .fill(Color32::TRANSPARENT)
-                    .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 22)))
+                    .stroke(Stroke::new(
+                        1.0,
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 22),
+                    ))
                     .corner_radius(CornerRadius::same(5))
                     .min_size(Vec2::new(20.0, 20.0)),
             );
@@ -159,11 +163,7 @@ fn board(ui: &mut Ui, app: &mut Shared) -> Option<(usize, Rect)> {
     let mut hovered = None;
     for index in 0..crate::model::BOARD_SIZE {
         let rect = grid.rect(index);
-        let response = ui.interact(
-            rect,
-            ui.scope_id().with(("ov_cell", index)),
-            Sense::hover(),
-        );
+        let response = ui.interact(rect, ui.scope_id().with(("ov_cell", index)), Sense::hover());
         if response.hovered() {
             hovered = Some((index, rect));
         }
@@ -324,12 +324,20 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
     let recommended: Vec<(String, String)> = champ
         .recommended
         .iter()
-        .filter_map(|slug| app.data.item(slug).map(|i| (i.slug.clone(), i.name.clone())))
+        .filter_map(|slug| {
+            app.data
+                .item(slug)
+                .map(|i| (i.slug.clone(), i.name.clone()))
+        })
         .collect();
     let equipped: Vec<(String, String)> = unit
         .items
         .iter()
-        .filter_map(|slug| app.data.item(slug).map(|i| (i.slug.clone(), i.name.clone())))
+        .filter_map(|slug| {
+            app.data
+                .item(slug)
+                .map(|i| (i.slug.clone(), i.name.clone()))
+        })
         .collect();
     let traits: Vec<(String, String, String)> = champ
         .traits
@@ -347,7 +355,10 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
     } else {
         cell.left() - 6.0 - width
     };
-    x = x.clamp(window.left() + 4.0, (window.right() - width - 4.0).max(window.left() + 4.0));
+    x = x.clamp(
+        window.left() + 4.0,
+        (window.right() - width - 4.0).max(window.left() + 4.0),
+    );
     let mut y = cell.center().y - 105.0;
     y = y.clamp(
         window.top() + 4.0,
@@ -390,9 +401,7 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
                         ui.add_space(4.0);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 1.0;
-                            ui.label(
-                                RichText::new(&champ.name).size(12.0).color(TEXT).strong(),
-                            );
+                            ui.label(RichText::new(&champ.name).size(12.0).color(TEXT).strong());
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 3.0;
                                 ui.label(

@@ -57,13 +57,7 @@ pub fn gradient(painter: &Painter, rect: Rect, top: Color32, bottom: Color32) {
 }
 
 /// Draw a texture clipped to the hexagon, emulating `object-fit: cover`.
-pub fn image(
-    painter: &Painter,
-    texture: TextureId,
-    rect: Rect,
-    cover_scale: f32,
-    tint: Color32,
-) {
+pub fn image(painter: &Painter, texture: TextureId, rect: Rect, cover_scale: f32, tint: Color32) {
     if rect.width() <= 0.0 || rect.height() <= 0.0 {
         return;
     }

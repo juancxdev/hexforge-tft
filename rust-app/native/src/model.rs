@@ -181,6 +181,8 @@ pub struct Settings {
     pub overlay_stage: HashMap<String, String>,
     #[serde(default)]
     pub last_comp_id: Option<String>,
+    #[serde(default = "default_true")]
+    pub sidebar_open: bool,
 }
 
 fn default_alpha() -> f32 {
@@ -201,6 +203,7 @@ impl Default for Settings {
             overlay_ui_version: default_overlay_version(),
             overlay_stage: HashMap::new(),
             last_comp_id: None,
+            sidebar_open: true,
         }
     }
 }
@@ -285,9 +288,9 @@ impl State {
         self.settings.overlay_alpha = self.settings.overlay_alpha.clamp(0.25, 1.0);
         self.settings.overlay_scale = self.settings.overlay_scale.clamp(0.75, 1.5);
         self.settings.overlay_ui_version = 2;
-        self.settings
-            .overlay_stage
-            .retain(|id, stage| id.len() <= 80 && matches!(stage.as_str(), "early" | "mid" | "late"));
+        self.settings.overlay_stage.retain(|id, stage| {
+            id.len() <= 80 && matches!(stage.as_str(), "early" | "mid" | "late")
+        });
     }
 
     pub fn comp_index(&self, id: &str) -> Option<usize> {
@@ -330,10 +333,18 @@ fn sample_comp() -> Comp {
     early.notes = "Sube nivel 4 y juega la copia más fuerte. No gastes oro en refills.".to_string();
 
     let mid = &mut comp.stages.mid;
-    mid.board[15] = Some(Unit::new("olaf", 2, &["gargoyle-stoneplate", "spiritvisage"]));
+    mid.board[15] = Some(Unit::new(
+        "olaf",
+        2,
+        &["gargoyle-stoneplate", "spiritvisage"],
+    ));
     mid.board[17] = Some(Unit::new("yorick", 2, &["sunfire-cape"]));
     mid.board[22] = Some(Unit::new("viego", 2, &["hand-of-justice"]));
-    mid.board[24] = Some(Unit::new("gnar", 2, &["guinsoos-rageblade", "giant-slayer"]));
+    mid.board[24] = Some(Unit::new(
+        "gnar",
+        2,
+        &["guinsoos-rageblade", "giant-slayer"],
+    ));
     mid.board[26] = Some(Unit::new("karthus", 2, &["blue-buff2", "jeweled-gauntlet"]));
     mid.notes = "Nivel 7: rueda por Olaf y Yorick. Guarda oro para subir a 8.".to_string();
 
@@ -373,8 +384,8 @@ fn sample_comp() -> Comp {
         2,
         &["blue-buff2", "jeweled-gauntlet", "giant-slayer"],
     ));
-    late.notes = "Pentakill 7 activo. Mantén a Mordekaiser delante y a Kayle/Gnar protegidos."
-        .to_string();
+    late.notes =
+        "Pentakill 7 activo. Mantén a Mordekaiser delante y a Kayle/Gnar protegidos.".to_string();
 
     comp
 }

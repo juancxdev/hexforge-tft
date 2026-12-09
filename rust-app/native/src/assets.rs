@@ -8,6 +8,7 @@ pub struct Assets {
     champions: HashMap<String, TextureHandle>,
     items: HashMap<String, TextureHandle>,
     traits: HashMap<String, TextureHandle>,
+    ui: HashMap<String, TextureHandle>,
     missing: HashSet<String>,
 }
 
@@ -18,6 +19,7 @@ impl Assets {
             champions: HashMap::new(),
             items: HashMap::new(),
             traits: HashMap::new(),
+            ui: HashMap::new(),
             missing: HashSet::new(),
         }
     }
@@ -36,8 +38,12 @@ impl Assets {
         if self.missing.contains(&key) {
             return None;
         }
-        let path = self.root.as_ref()?.join("champions").join(format!("{slug}.png"));
-        match load_png_texture(ctx, &key, &path) {
+        let path = self
+            .root
+            .as_ref()?
+            .join("champions")
+            .join(format!("{slug}.png"));
+        match load_image_texture(ctx, &key, &path) {
             Some(handle) => {
                 self.champions.insert(slug.to_string(), handle.clone());
                 Some(handle)
@@ -57,10 +63,37 @@ impl Assets {
         if self.missing.contains(&key) {
             return None;
         }
-        let path = self.root.as_ref()?.join("items").join(format!("{slug}.png"));
-        match load_png_texture(ctx, &key, &path) {
+        let path = self
+            .root
+            .as_ref()?
+            .join("items")
+            .join(format!("{slug}.png"));
+        match load_image_texture(ctx, &key, &path) {
             Some(handle) => {
                 self.items.insert(slug.to_string(), handle.clone());
+                Some(handle)
+            }
+            None => {
+                self.missing.insert(key);
+                None
+            }
+        }
+    }
+
+    /// Fondo de interfaz (banner, arte del sidebar) desde `assets/ui`.
+    pub fn ui_image(&mut self, ctx: &egui::Context, name: &str) -> Option<TextureHandle> {
+        if let Some(handle) = self.ui.get(name) {
+            return Some(handle.clone());
+        }
+        let key = format!("ui:{name}");
+        if self.missing.contains(&key) {
+            return None;
+        }
+        let path = self.root.as_ref()?.join("ui").join(format!("{name}.jpg"));
+        match load_image_texture(ctx, &key, &path) {
+            Some(handle) => {
+                self.ui.insert(name.to_string(), handle.clone());
+                ctx.request_repaint();
                 Some(handle)
             }
             None => {
@@ -78,7 +111,11 @@ impl Assets {
         if self.missing.contains(&key) {
             return None;
         }
-        let path = self.root.as_ref()?.join("traits").join(format!("{slug}.svg"));
+        let path = self
+            .root
+            .as_ref()?
+            .join("traits")
+            .join(format!("{slug}.svg"));
         match load_svg_texture(ctx, &key, &path, 96.0) {
             Some(handle) => {
                 self.traits.insert(slug.to_string(), handle.clone());
@@ -92,7 +129,7 @@ impl Assets {
     }
 }
 
-fn load_png_texture(ctx: &egui::Context, name: &str, path: &PathBuf) -> Option<TextureHandle> {
+fn load_image_texture(ctx: &egui::Context, name: &str, path: &PathBuf) -> Option<TextureHandle> {
     let bytes = std::fs::read(path).ok()?;
     let image = image::load_from_memory(&bytes).ok()?.to_rgba8();
     let size = [image.width() as usize, image.height() as usize];

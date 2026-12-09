@@ -2,28 +2,41 @@ use egui::{Color32, CornerRadius, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 
 // ---------------------------------------------------------------- palette
 
-pub const BG: Color32 = Color32::from_rgb(7, 10, 18);
-pub const BG_2: Color32 = Color32::from_rgb(10, 15, 26);
-pub const PANEL: Color32 = Color32::from_rgb(14, 20, 34);
-pub const PANEL_2: Color32 = Color32::from_rgb(18, 26, 43);
-pub const PANEL_3: Color32 = Color32::from_rgb(23, 33, 54);
-pub const TEXT: Color32 = Color32::from_rgb(238, 242, 249);
-pub const TEXT_SOFT: Color32 = Color32::from_rgb(200, 209, 226);
-pub const MUTED: Color32 = Color32::from_rgb(139, 151, 173);
-pub const MUTED_2: Color32 = Color32::from_rgb(102, 115, 138);
+/// Canvas outside every surface.
+pub const BG: Color32 = Color32::from_rgb(10, 11, 13);
+/// Body / sidebar surface from the Penpot redesign.
+pub const BODY: Color32 = Color32::from_rgb(23, 28, 36);
+pub const BG_2: Color32 = BODY;
+/// Glass cards (Body #171c24 at 95%).
+pub const PANEL: Color32 = Color32::from_rgba_unmultiplied_const(23, 28, 36, 242);
+pub const PANEL_2: Color32 = Color32::from_rgb(20, 24, 33);
+pub const PANEL_3: Color32 = Color32::from_rgb(28, 26, 22);
+pub const CARD: Color32 = PANEL;
+pub const CARD_2: Color32 = PANEL_2;
+pub const CARD_ACTIVE: Color32 = PANEL_3;
+/// Inputs and segmented controls.
+pub const INPUT: Color32 = Color32::from_rgb(16, 20, 26);
+/// Board area behind the hexes.
+pub const SUNKEN: Color32 = Color32::from_rgba_unmultiplied_const(11, 14, 19, 204);
+pub const BORDER: Color32 = Color32::from_rgb(35, 40, 51);
+pub const BORDER_SOFT: Color32 = Color32::from_rgb(31, 37, 48);
+pub const TEXT: Color32 = Color32::from_rgb(242, 243, 245);
+pub const TEXT_SOFT: Color32 = Color32::from_rgb(199, 203, 209);
+pub const MUTED: Color32 = Color32::from_rgb(138, 144, 153);
+pub const MUTED_2: Color32 = Color32::from_rgb(95, 101, 110);
 pub const GOLD: Color32 = Color32::from_rgb(214, 179, 106);
-pub const GOLD_BRIGHT: Color32 = Color32::from_rgb(243, 217, 154);
+pub const GOLD_BRIGHT: Color32 = Color32::from_rgb(240, 205, 114);
+pub const GOLD_DEEP: Color32 = Color32::from_rgb(23, 18, 8);
 pub const BLUE: Color32 = Color32::from_rgb(99, 169, 255);
-pub const GREEN: Color32 = Color32::from_rgb(76, 208, 140);
-pub const RED: Color32 = Color32::from_rgb(255, 107, 122);
+pub const GREEN: Color32 = Color32::from_rgb(70, 211, 137);
+pub const RED: Color32 = Color32::from_rgb(229, 72, 77);
 pub const VIOLET: Color32 = Color32::from_rgb(185, 140, 255);
 
 /// Empty hex outlines: a light cool gray, shared by builder and overlay.
 pub const HEX_EMPTY_LINE: Color32 = Color32::from_rgba_unmultiplied_const(154, 166, 188, 96);
-pub const HEX_EMPTY_FILL_TOP: Color32 =
-    Color32::from_rgba_unmultiplied_const(154, 166, 188, 28);
-pub const HEX_EMPTY_FILL_BOTTOM: Color32 =
-    Color32::from_rgba_unmultiplied_const(154, 166, 188, 10);
+pub const HEX_EMPTY_FILL_TOP: Color32 = Color32::from_rgba_unmultiplied_const(154, 166, 188, 26);
+pub const HEX_EMPTY_FILL_BOTTOM: Color32 = Color32::from_rgba_unmultiplied_const(154, 166, 188, 8);
+pub const HEX_EMPTY_GLYPH: Color32 = Color32::from_rgb(154, 166, 188);
 
 pub fn line(alpha: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(255, 255, 255, alpha)
@@ -93,15 +106,11 @@ pub const STAGES: [(&str, &str, &str, &str); 3] = [
 ];
 
 pub fn stage_short(id: &str) -> &'static str {
-    STAGES.iter().find(|s| s.0 == id).map(|s| s.1).unwrap_or("Temprano")
-}
-
-pub fn stage_range(id: &str) -> &'static str {
-    STAGES.iter().find(|s| s.0 == id).map(|s| s.2).unwrap_or("")
-}
-
-pub fn stage_hint(id: &str) -> &'static str {
-    STAGES.iter().find(|s| s.0 == id).map(|s| s.3).unwrap_or("")
+    STAGES
+        .iter()
+        .find(|s| s.0 == id)
+        .map(|s| s.1)
+        .unwrap_or("Temprano")
 }
 
 // ---------------------------------------------------------------- painting
@@ -175,11 +184,9 @@ pub fn draw_cost_circle_alpha(
 }
 
 pub fn pill(ui: &mut egui::Ui, text: &str, color: Color32) {
-    let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
-        FontId::proportional(10.5),
-        color,
-    );
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), FontId::proportional(10.5), color);
     let pad = Vec2::new(6.0, 3.0);
     let (rect, _) = ui.allocate_exact_size(galley.size() + pad * 2.0, egui::Sense::hover());
     ui.painter().rect_filled(

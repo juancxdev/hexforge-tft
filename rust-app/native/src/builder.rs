@@ -720,9 +720,6 @@ fn comp_card(app: &mut Shared, ui: &mut Ui, index: usize, open: bool) {
 }
 
 fn initials(name: &str) -> String {
-    if name.eq_ignore_ascii_case("Karthus") {
-        return "KH".to_string();
-    }
     let mut chars = name
         .split_whitespace()
         .next()
@@ -1768,10 +1765,6 @@ fn board_more_menu(app: &mut Shared, response: &Response) {
             ui.close();
         }
         ui.separator();
-        if ui.checkbox(&mut app.portraits, "Usar retratos").changed() {
-            app.state.settings.portraits = app.portraits;
-            app.mark_dirty();
-        }
         if ui.button("Ajustes del overlay").clicked() {
             app.overlay_settings = !app.overlay_settings;
             ui.close();
@@ -1942,31 +1935,20 @@ fn draw_unit_cell(
             rect.bottom() - rect.height() * 0.08,
         ),
     );
-    if app.portraits {
-        if let Some(texture) = app.assets.champion(ui.ctx(), &unit.champion_slug) {
-            crate::hex::image(painter, texture.id(), img, 1.07, Color32::WHITE);
-        } else {
-            crate::hex::fill(painter, img, PANEL_2);
-        }
+    if let Some(texture) = app.assets.champion(ui.ctx(), &unit.champion_slug) {
+        crate::hex::image(painter, texture.id(), img, 1.07, Color32::WHITE);
     } else {
+        crate::hex::fill(painter, img, cost_color(cost));
         let mark = app
             .data
             .champion(&unit.champion_slug)
             .map(|champ| initials(&champ.name))
             .unwrap_or_else(|| "?".to_string());
-        let center = rect.center() + Vec2::new(0.0, -4.0);
         painter.text(
-            center + Vec2::new(1.0, 1.5),
+            img.center(),
             Align2::CENTER_CENTER,
             &mark,
-            bold(20.0),
-            Color32::from_rgba_unmultiplied(0, 0, 0, 90),
-        );
-        painter.text(
-            center,
-            Align2::CENTER_CENTER,
-            &mark,
-            bold(20.0),
+            bold(18.0),
             Color32::WHITE,
         );
     }
@@ -2538,35 +2520,21 @@ fn champion_card(app: &mut Shared, ui: &mut Ui, champ: &crate::data::Champion, c
     );
 
     let portrait = Rect::from_min_size(rect.left_top() + Vec2::new(11.0, 5.0), Vec2::splat(46.0));
-    if app.portraits {
-        painter.rect_filled(portrait, CornerRadius::same(7), alpha(color, 30));
-        if let Some(texture) = app.assets.champion(ui.ctx(), &champ.slug) {
-            painter.image(
-                texture.id(),
-                portrait,
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::WHITE,
-            );
-        } else {
-            painter.text(
-                portrait.center(),
-                Align2::CENTER_CENTER,
-                initials(&champ.name),
-                bold(14.0),
-                Color32::WHITE,
-            );
-        }
-    } else {
-        painter.rect_filled(
+    painter.rect_filled(portrait, CornerRadius::same(7), alpha(color, 30));
+    if let Some(texture) = app.assets.champion(ui.ctx(), &champ.slug) {
+        painter.image(
+            texture.id(),
             portrait,
-            CornerRadius::same(7),
-            crate::hex::mix(color, Color32::from_rgb(10, 12, 18), 0.55),
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
         );
+    } else {
+        painter.rect_filled(portrait, CornerRadius::same(7), color);
         painter.text(
             portrait.center(),
             Align2::CENTER_CENTER,
             initials(&champ.name),
-            FontId::proportional(14.0),
+            bold(14.0),
             Color32::WHITE,
         );
     }

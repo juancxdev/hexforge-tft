@@ -183,8 +183,6 @@ pub struct Settings {
     pub last_comp_id: Option<String>,
     #[serde(default = "default_true")]
     pub sidebar_open: bool,
-    #[serde(default)]
-    pub portraits: bool,
 }
 
 fn default_alpha() -> f32 {
@@ -206,7 +204,6 @@ impl Default for Settings {
             overlay_stage: HashMap::new(),
             last_comp_id: None,
             sidebar_open: true,
-            portraits: false,
         }
     }
 }

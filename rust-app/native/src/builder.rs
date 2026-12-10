@@ -203,61 +203,89 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                     ui.add_space(-6.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
-                        let mut name = app.comp().name.clone();
-                        // Hug the text so the pencil sits right next to the name.
-                        let shown = if name.trim().is_empty() {
-                            "Nombre de la composición".to_owned()
-                        } else {
-                            name.clone()
-                        };
-                        let text_w = ui
-                            .fonts_mut(|f| f.layout_no_wrap(shown, bold(20.0), TEXT))
-                            .size()
-                            .x;
-                        let width = if app.renaming {
-                            (text_w + 36.0).clamp(200.0, 520.0)
-                        } else {
-                            text_w + 8.0
-                        };
-                        let mut edit = egui::TextEdit::singleline(&mut name)
-                            .font(bold(20.0))
-                            .text_color(TEXT)
-                            .frame(egui::Frame::NONE)
-                            .margin(Margin {
-                                left: -8,
-                                right: 0,
-                                top: 1,
-                                bottom: 1,
-                            })
-                            .desired_width(width)
-                            .hint_text("Nombre de la composición");
-                        if !app.renaming {
-                            edit = edit.interactive(false);
-                        }
-                        let response = ui.add(edit);
                         if app.renaming {
+                            let mut name = app.comp().name.clone();
+                            let text_w = ui
+                                .fonts_mut(|f| f.layout_no_wrap(name.clone(), bold(20.0), TEXT))
+                                .size()
+                                .x;
+                            let width = (text_w + 36.0).clamp(200.0, 520.0);
+                            let response = ui.add(
+                                egui::TextEdit::singleline(&mut name)
+                                    .font(bold(20.0))
+                                    .text_color(TEXT)
+                                    .frame(egui::Frame::NONE)
+                                    .margin(Margin {
+                                        left: -8,
+                                        right: 0,
+                                        top: 1,
+                                        bottom: 1,
+                                    })
+                                    .desired_width(width)
+                                    .hint_text("Nombre de la composición"),
+                            );
                             if app.rename_focus {
                                 response.request_focus();
+                                if let Some(mut state) =
+                                    egui::TextEdit::load_state(ui.ctx(), response.id)
+                                {
+                                    state.cursor.set_char_range(Some(
+                                        egui::text::CCursorRange::two(
+                                            egui::text::CCursor::new(0),
+                                            egui::text::CCursor::new(name.chars().count()),
+                                        ),
+                                    ));
+                                    state.store(ui.ctx(), response.id);
+                                }
                                 app.rename_focus = false;
                             }
                             if response.changed() {
                                 app.comp_mut().name = name;
                             }
-                            let enter = response.lost_focus()
-                                && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                            if small_icon(ui, "check", "Aceptar nombre").clicked() || enter {
-                                app.renaming = false;
-                                app.mark_dirty();
-                            } else if small_icon(ui, "close", "Descartar cambio").clicked()
-                                || ui.input(|i| i.key_pressed(egui::Key::Escape))
-                            {
+
+                            let check = small_icon(ui, "check", "Aceptar (Enter)").clicked();
+                            let cross = small_icon(ui, "close", "Descartar (Esc)").clicked();
+                            let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                            let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            // A click on another widget also ends the rename.
+                            let clicked_out = response.lost_focus()
+                                && ui.input(|i| i.pointer.any_click());
+
+                            if cross || escape {
                                 app.renaming = false;
                                 app.comp_mut().name = app.rename_backup.clone();
+                            } else if check || enter || clicked_out {
+                                let trimmed = app.comp().name.trim().to_owned();
+                                app.comp_mut().name = if trimmed.is_empty() {
+                                    app.rename_backup.clone()
+                                } else {
+                                    trimmed
+                                };
+                                app.renaming = false;
+                                app.mark_dirty();
                             }
-                        } else if small_icon(ui, "edit", "Editar nombre").clicked() {
-                            app.renaming = true;
-                            app.rename_focus = true;
-                            app.rename_backup = app.comp().name.clone();
+                        } else {
+                            let stored = app.comp().name.clone();
+                            let shown = if stored.trim().is_empty() {
+                                "Sin título"
+                            } else {
+                                stored.as_str()
+                            };
+                            let label = ui
+                                .add(
+                                    egui::Label::new(
+                                        RichText::new(shown).font(bold(20.0)).color(TEXT),
+                                    )
+                                    .sense(Sense::click()),
+                                )
+                                .on_hover_cursor(egui::CursorIcon::PointingHand);
+                            if label.clicked()
+                                || small_icon(ui, "edit", "Renombrar composición").clicked()
+                            {
+                                app.renaming = true;
+                                app.rename_focus = true;
+                                app.rename_backup = app.comp().name.clone();
+                            }
                         }
                     });
                 });

@@ -14,7 +14,17 @@ pub fn draw(app: &mut Shared, ui: &mut egui::Ui) {
     shortcuts(app, &ctx);
     background(app, &ctx);
     left_panel(app, ui);
+    if app.state.comps.is_empty() {
+        empty_state(app, &ctx);
+        toast(app, &ctx);
+        return;
+    }
     top_bar(app, ui);
+    if app.state.comps.is_empty() {
+        empty_state(app, &ctx);
+        toast(app, &ctx);
+        return;
+    }
     overlay_settings(app, ui);
     if app.right_panel_open {
         right_panel(app, ui);
@@ -37,6 +47,30 @@ pub fn draw(app: &mut Shared, ui: &mut egui::Ui) {
     if app.toast.is_some() {
         ctx.request_repaint_after(Duration::from_millis(600));
     }
+}
+
+fn empty_state(app: &Shared, ctx: &egui::Context) {
+    let sw = sidebar_width(app);
+    let screen = ctx.viewport_rect();
+    let body = Rect::from_min_max(Pos2::new(sw, screen.top()), screen.max);
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Middle,
+        egui::Id::new("empty_state"),
+    ));
+    painter.text(
+        body.center(),
+        Align2::CENTER_CENTER,
+        "No hay composiciones",
+        bold(18.0),
+        TEXT_SOFT,
+    );
+    painter.text(
+        body.center() + Vec2::new(0.0, 26.0),
+        Align2::CENTER_CENTER,
+        "Crea una nueva desde el sidebar",
+        FontId::proportional(11.0),
+        MUTED,
+    );
 }
 
 // ---------------------------------------------------------------- shortcuts

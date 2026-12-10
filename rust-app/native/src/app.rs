@@ -67,13 +67,10 @@ impl Shared {
             .unwrap_or(0)
             .min(state.comps.len().saturating_sub(1));
         let sidebar_open = state.settings.sidebar_open;
-        let comp = &state.comps[active];
-        let stage = if comp.stages.late.filled() > 0 {
-            StageId::Late
-        } else if comp.stages.mid.filled() > 0 {
-            StageId::Mid
-        } else {
-            StageId::Early
+        let stage = match state.comps.get(active) {
+            Some(comp) if comp.stages.late.filled() > 0 => StageId::Late,
+            Some(comp) if comp.stages.mid.filled() > 0 => StageId::Mid,
+            _ => StageId::Early,
         };
         Self {
             data,
@@ -216,13 +213,27 @@ impl Shared {
 
     pub fn delete_comp(&mut self) {
         if self.state.comps.len() <= 1 {
-            for stage in StageId::all() {
-                self.comp_mut().stages.get_mut(stage).board = model::empty_board();
-                self.comp_mut().stages.get_mut(stage).notes.clear();
-            }
+            let removed = self.state.comps.first().map(|c| c.id.clone());
+            self.state.comps.clear();
+            self.state.settings.last_comp_id = None;
+            self.active = 0;
+            self.stage = StageId::Early;
             self.selected = None;
-            self.mark_dirty();
-            self.toast("Última composición limpiada", false);
+            self.drag = None;
+            self.expanded_trait = None;
+            if let Some(id) = removed {
+                self.dirty_ids.remove(&id);
+                if self.saved.comps.iter().any(|c| c.id == id) {
+                    self.saved.comps.clear();
+                    self.saved.settings.last_comp_id = None;
+                    if let Err(error) = model::save(&self.saved) {
+                        self.toast(format!("No se pudo eliminar del disco: {error}"), true);
+                        return;
+                    }
+                }
+            }
+            self.dirty = !self.dirty_ids.is_empty();
+            self.toast("Composición eliminada", false);
             return;
         }
         let removed = self.state.comps[self.active].id.clone();

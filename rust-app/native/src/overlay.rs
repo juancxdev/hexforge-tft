@@ -12,6 +12,9 @@ pub fn draw(ui: &mut Ui, app: &mut Shared) {
         app.overlay_open = false;
         return;
     }
+    if app.state.comps.is_empty() {
+        return;
+    }
 
     let rect = ui.max_rect();
     let alpha = app.state.settings.overlay_alpha.clamp(0.0, 1.0);

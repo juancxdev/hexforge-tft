@@ -285,9 +285,6 @@ impl State {
                 }
             }
         }
-        if self.comps.is_empty() {
-            self.comps.push(sample_comp());
-        }
         self.settings.overlay_alpha = self.settings.overlay_alpha.clamp(0.25, 1.0);
         self.settings.overlay_scale = self.settings.overlay_scale.clamp(0.75, 1.5);
         self.settings.overlay_ui_version = 2;

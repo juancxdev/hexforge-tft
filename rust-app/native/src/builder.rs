@@ -116,7 +116,12 @@ fn background(app: &mut Shared, ctx: &egui::Context) {
     // Sidebar surface + its artwork, always clipped to the rail width.
     let sidebar = Rect::from_min_max(Pos2::ZERO, Pos2::new(sw, screen.bottom()));
     painter.rect_filled(sidebar, CornerRadius::ZERO, BODY);
-    if let Some(texture) = app.assets.ui_image(ctx, "sidebar") {
+    let art_name = if app.sidebar_open {
+        "sidebar"
+    } else {
+        "sidebar_clean"
+    };
+    if let Some(texture) = app.assets.ui_image(ctx, art_name) {
         let art = Rect::from_min_size(
             Pos2::new(0.0, screen.bottom() - 320.0),
             Vec2::new(240.0, 320.0),
@@ -459,26 +464,6 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
                 let _ =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::hover());
             } else {
-                let screen_bottom = ui.ctx().viewport_rect().bottom();
-                let side_w = SIDEBAR_COLLAPSED_W;
-                let painter = ui.painter();
-                painter.rect_filled(
-                    Rect::from_min_size(
-                        Pos2::new(0.0, screen_bottom - 108.0),
-                        Vec2::new(side_w, 40.0),
-                    ),
-                    CornerRadius::ZERO,
-                    BODY,
-                );
-                painter.rect_filled(
-                    Rect::from_min_size(
-                        Pos2::new(0.0, screen_bottom - 58.0),
-                        Vec2::new(side_w, 46.0),
-                    ),
-                    CornerRadius::ZERO,
-                    BODY,
-                );
-
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::click());
                 let hovered = response.hovered();

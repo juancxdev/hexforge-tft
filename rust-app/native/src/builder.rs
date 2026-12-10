@@ -498,11 +498,18 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
                     CornerRadius::same(10),
                     if hovered { GOLD_BRIGHT } else { GOLD },
                 );
-                ui.painter().text(
-                    rect.center(),
-                    Align2::CENTER_CENTER,
-                    "+",
-                    FontId::proportional(17.0),
+                // Drawn as two bars so the glyph is optically centered in the
+                // square, unlike a text "+" and its font bearings.
+                let arm = 5.5;
+                let thickness = 2.0;
+                ui.painter().rect_filled(
+                    Rect::from_center_size(rect.center(), Vec2::new(arm * 2.0, thickness)),
+                    CornerRadius::same(1),
+                    GOLD_DEEP,
+                );
+                ui.painter().rect_filled(
+                    Rect::from_center_size(rect.center(), Vec2::new(thickness, arm * 2.0)),
+                    CornerRadius::same(1),
                     GOLD_DEEP,
                 );
                 if response.clicked() {

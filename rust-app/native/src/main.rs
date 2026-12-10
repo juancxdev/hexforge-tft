@@ -12,6 +12,38 @@ mod theme;
 
 use std::sync::{Arc, Mutex};
 
+#[cfg(windows)]
+mod win {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetKeyboardState(buffer: *mut u8) -> i32;
+        fn SetKeyboardState(buffer: *const u8) -> i32;
+        fn GetKeyState(vk: i32) -> i16;
+        fn GetAsyncKeyState(vk: i32) -> i16;
+    }
+
+    /// After alt-tabbing back, the window queue can keep Alt marked as held
+    /// down even when the key is physically released. Windows then delivers
+    /// every typed character as a system key (`WM_SYSCHAR`) and the default
+    /// window procedure answers with the menu "ding" on each key press.
+    pub fn clear_ghost_alt() {
+        unsafe {
+            let mut state = [0u8; 256];
+            if GetKeyboardState(state.as_mut_ptr()) == 0 {
+                return;
+            }
+            let queued_alt = GetKeyState(0x12) as u16 & 0x8000 != 0;
+            let physical_alt = GetAsyncKeyState(0x12) as u16 & 0x8000 != 0;
+            if queued_alt && !physical_alt {
+                state[0x12] = 0;
+                state[0xA4] = 0;
+                state[0xA5] = 0;
+                SetKeyboardState(state.as_ptr());
+            }
+        }
+    }
+}
+
 fn overlay_id() -> egui::ViewportId {
     egui::ViewportId::from_hash_of("hexforge-overlay")
 }
@@ -32,6 +64,7 @@ fn overlay_viewport() -> egui::ViewportBuilder {
 struct Hexforge {
     shared: Arc<Mutex<app::Shared>>,
     overlay_was_open: bool,
+    was_focused: bool,
 }
 
 impl Hexforge {
@@ -78,6 +111,7 @@ impl Hexforge {
         Self {
             shared: Arc::new(Mutex::new(app::Shared::new())),
             overlay_was_open: false,
+            was_focused: true,
         }
     }
 }
@@ -85,6 +119,12 @@ impl Hexforge {
 impl eframe::App for Hexforge {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        if focused && !self.was_focused {
+            #[cfg(windows)]
+            win::clear_ghost_alt();
+        }
+        self.was_focused = focused;
         {
             let mut shared = self.shared.lock().unwrap();
             builder::draw(&mut shared, ui);

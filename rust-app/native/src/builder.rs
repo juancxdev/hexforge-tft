@@ -1859,8 +1859,39 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
     );
 }
 
-fn radial_glow(painter: &egui::Painter, center: Pos2, radius: f32, inner: Color32) {
-    if radius <= 0.0 {
+fn draw_star_badge(painter: &egui::Painter, center: Pos2, d: f32, stars: u8) {
+    let color = Color32::from_rgb(255, 233, 168);
+    painter.circle_filled(
+        center,
+        d * 0.5,
+        Color32::from_rgba_unmultiplied(6, 10, 18, 230),
+    );
+    painter.circle_stroke(center, d * 0.5, Stroke::new(1.0, alpha(GOLD, 130)));
+    let galley = painter.layout_no_wrap(
+        stars.to_string(),
+        bold((d * 0.46).clamp(9.0, 12.0)),
+        color,
+    );
+    let text_w = galley.size().x;
+    let text_h = galley.size().y;
+    let star_r = d * 0.17;
+    let gap = 2.0;
+    let total = text_w + gap + star_r * 2.0;
+    let left = center.x - total * 0.5;
+    painter.galley(
+        Pos2::new(left, center.y - text_h * 0.5),
+        galley,
+        color,
+    );
+    draw_star(
+        painter,
+        Pos2::new(left + text_w + gap + star_r, center.y),
+        star_r,
+        color,
+    );
+}
+
+fn radial_glow(painter: &egui::Painter, center: Pos2, radius: f32, inner: Color32) {    if radius <= 0.0 {
         return;
     }
     let segments = 64;
@@ -2153,19 +2184,10 @@ fn draw_unit_cell(
         crate::hex::stroke(painter, rect.expand(2.0), Stroke::new(3.0, alpha(GOLD, 45)));
     }
 
-    // Cost circle at the top-left (CSS: 3px, round badge).
-    let d = (rect.width() * 0.21).clamp(13.0, 18.0);
-    let center = Pos2::new(rect.left() + 3.0 + d * 0.5, rect.top() + 3.0 + d * 0.5);
-    draw_cost_circle(painter, center, d, cost);
-
-    // Stars at the top, centered.
-    draw_stars(
-        painter,
-        rect.center().x,
-        rect.top() + rect.height() * 0.08 + 3.0,
-        unit.star,
-        Color32::from_rgb(255, 233, 168),
-    );
+    // Star badge at the top-left: number of stars + star icon.
+    let d = (rect.width() * 0.30).clamp(20.0, 26.0);
+    let center = Pos2::new(rect.left() + 2.0 + d * 0.5, rect.top() + 2.0 + d * 0.5);
+    draw_star_badge(painter, center, d, unit.star);
 
     // Items: centered group at the bottom (CSS .hex-items).
     if !unit.items.is_empty() {
@@ -2460,7 +2482,7 @@ fn picker_tabs(app: &mut Shared, ui: &mut Ui, rect: Rect) {
             seg.center(),
             Align2::CENTER_CENTER,
             *label,
-            FontId::proportional(9.5),
+            bold(9.5),
             if selected {
                 GOLD_DEEP
             } else if response.hovered() {
@@ -2477,10 +2499,10 @@ fn picker_tabs(app: &mut Shared, ui: &mut Ui, rect: Rect) {
 
 fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
     let painter = ui.painter().clone();
-    painter.rect_filled(rect, CornerRadius::same(8), INPUT);
+    painter.rect_filled(rect, CornerRadius::same(9), INPUT);
     painter.rect_stroke(
         rect,
-        CornerRadius::same(8),
+        CornerRadius::same(9),
         Stroke::new(1.0, BORDER),
         StrokeKind::Inside,
     );
@@ -2499,11 +2521,15 @@ fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
             .max_rect(edit_rect)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
+    let hint = match app.picker_mode {
+        PickerMode::Champions => "Buscar campeón",
+        PickerMode::Items => "Buscar objeto",
+    };
     child.add(
         egui::TextEdit::singleline(&mut app.search)
             .frame(egui::Frame::NONE)
             .font(FontId::proportional(9.5))
-            .hint_text("Buscar…")
+            .hint_text(hint)
             .margin(Margin::ZERO)
             .desired_width(edit_rect.width()),
     );

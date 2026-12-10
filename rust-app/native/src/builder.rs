@@ -967,18 +967,20 @@ fn right_panel(app: &mut Shared, ui: &mut Ui) {
             Frame::new()
                 .fill(Color32::TRANSPARENT)
                 .inner_margin(Margin {
-                    left: 0,
-                    right: 25,
-                    top: 36,
-                    bottom: 21,
+                    left: 16,
+                    right: 24,
+                    top: 20,
+                    bottom: 20,
                 }),
         )
         .show(ui, |ui| {
-            let avail = ui.available_height().max(300.0);
-            // The Penpot board splits the column at 481/390.
-            let syn_h = (avail * (481.0 / 871.0)).clamp(240.0, (avail - 150.0).max(220.0));
+            let avail = (ui.available_height() - 20.0).max(300.0);
+            let syn_h = (avail * 0.46)
+                .clamp(268.0, 380.0)
+                .min((avail - 196.0).max(220.0));
             synergy_card(app, ui, syn_h);
-            let ins_h = (avail - syn_h).max(150.0);
+            ui.add_space(16.0);
+            let ins_h = (avail - syn_h - 16.0).max(150.0);
             inspector_card(app, ui, ins_h);
         });
 }
@@ -1621,12 +1623,12 @@ fn central_panel(app: &mut Shared, ui: &mut Ui) {
                 .inner_margin(Margin {
                     left: 24,
                     right: 0,
-                    top: 36,
-                    bottom: 21,
+                    top: 20,
+                    bottom: 20,
                 }),
         )
         .show(ui, |ui| {
-            let avail_h = ui.available_height().max(300.0);
+            let avail_h = (ui.available_height() - 20.0).max(300.0);
             let card_w = ui.available_width();
             let content_w = (card_w - 24.0).max(200.0);
             let by_width = ((content_w - 39.0) / 7.5).clamp(46.0, 72.0);
@@ -1636,10 +1638,8 @@ fn central_panel(app: &mut Shared, ui: &mut Ui) {
             let board_h = grid_h + 114.0;
 
             board_card(app, ui, cell, board_h);
-            // Keep the bench anchored where the Penpot board places it.
-            let gap = (472.0 - board_h).clamp(8.0, 48.0);
-            ui.add_space(gap);
-            let picker_h = (avail_h - board_h - gap).max(260.0);
+            ui.add_space(16.0);
+            let picker_h = (avail_h - board_h - 16.0).max(260.0);
             picker_card(app, ui, picker_h);
         });
 }

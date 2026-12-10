@@ -1702,10 +1702,11 @@ fn panel_icon(painter: &egui::Painter, rect: Rect, kind: &str) {
         Stroke::new(1.0, BORDER),
         StrokeKind::Inside,
     );
-    for offset in [-5.0, 0.0, 5.0] {
+    let spread = rect.height() * 0.18;
+    for offset in [-spread, 0.0, spread] {
         painter.circle_filled(
             Pos2::new(rect.center().x + offset, rect.center().y),
-            2.0,
+            rect.height() * 0.071,
             GOLD,
         );
     }
@@ -2224,10 +2225,17 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
 
     let mut child = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(rect.shrink(12.0))
+            .max_rect(Rect::from_min_max(
+                rect.min + Vec2::new(20.0, 12.0),
+                rect.max - Vec2::new(20.0, 12.0),
+            ))
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
-    child.set_clip_rect(rect.shrink(12.0));
+    child.set_clip_rect(Rect::from_min_max(
+        rect.min + Vec2::new(20.0, 12.0),
+        rect.max - Vec2::new(20.0, 12.0),
+    ));
+    child.spacing_mut().item_spacing.y = 0.0;
     let content_w = child.available_width();
 
     let visible_champions = app.data.champions.iter().filter(|c| !c.hidden).count();
@@ -2235,25 +2243,33 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
     let items_count = app.data.items.len();
 
     let (head, _) = child.allocate_exact_size(Vec2::new(content_w, 36.0), Sense::hover());
-    let icon_rect = Rect::from_min_size(head.left_top() + Vec2::new(0.0, 4.0), Vec2::splat(28.0));
-    panel_icon(&child.painter(), icon_rect, "picker");
-    child.painter().text(
-        Pos2::new(head.left() + 36.0, head.top() + 1.0),
-        Align2::LEFT_TOP,
-        "BANCO",
-        bold(10.0),
-        TEXT_SOFT,
-    );
+    let title = child
+        .painter()
+        .layout_no_wrap("BANCO".to_owned(), bold(10.0), TEXT_SOFT);
     let subtitle = if app.picker_mode == PickerMode::Champions {
         format!("{visible_champions} campeones · {types} tipos")
     } else {
         format!("{items_count} objetos · por categoría")
     };
-    child.painter().text(
-        Pos2::new(head.left() + 36.0, head.top() + 15.0),
-        Align2::LEFT_TOP,
-        subtitle,
-        FontId::proportional(8.5),
+    let sub = child
+        .painter()
+        .layout_no_wrap(subtitle, FontId::proportional(8.5), MUTED_2);
+    let title_h = title.size().y;
+    let line_gap = 2.0;
+    let block_h = title_h + line_gap + sub.size().y;
+    let block_top = head.center().y - block_h * 0.5;
+    let icon_rect = Rect::from_min_size(
+        Pos2::new(head.left(), block_top),
+        Vec2::new(block_h, block_h),
+    );
+    panel_icon(&child.painter(), icon_rect, "picker");
+    let text_x = head.left() + block_h + 8.0;
+    child
+        .painter()
+        .galley(Pos2::new(text_x, block_top), title, TEXT_SOFT);
+    child.painter().galley(
+        Pos2::new(text_x, block_top + title_h + line_gap),
+        sub,
         MUTED_2,
     );
 
@@ -2290,7 +2306,7 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
     picker_filter(app, &mut child, filter_rect);
 
     child.add_space(8.0);
-    let body_h = (height - 92.0).max(56.0);
+    let body_h = (height - 94.0).max(56.0);
     let (body_rect, _) = child.allocate_exact_size(Vec2::new(content_w, body_h), Sense::hover());
     let body_bottom = body_rect.bottom();
     {
@@ -2354,7 +2370,7 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
         }
     };
 
-    let (foot, _) = child.allocate_exact_size(Vec2::new(content_w, 16.0), Sense::hover());
+    let (foot, _) = child.allocate_exact_size(Vec2::new(content_w, 18.0), Sense::hover());
     let left = match app.picker_mode {
         PickerMode::Champions => {
             format!("{filtered} de {visible_champions} campeones · agrupados por coste")
@@ -2399,15 +2415,15 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
         StrokeKind::Inside,
     );
     fg.text(
-        Pos2::new(foot.left(), foot.top()),
-        Align2::LEFT_TOP,
+        Pos2::new(foot.left(), foot.center().y),
+        Align2::LEFT_CENTER,
         left,
         FontId::proportional(9.0),
         MUTED_2,
     );
     fg.text(
-        Pos2::new(foot.right(), foot.top()),
-        Align2::RIGHT_TOP,
+        Pos2::new(foot.right(), foot.center().y),
+        Align2::RIGHT_CENTER,
         right,
         FontId::proportional(9.0),
         MUTED_2,
@@ -2460,30 +2476,37 @@ fn picker_tabs(app: &mut Shared, ui: &mut Ui, rect: Rect) {
 }
 
 fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
+    let painter = ui.painter().clone();
+    painter.rect_filled(rect, CornerRadius::same(8), INPUT);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(8),
+        Stroke::new(1.0, BORDER),
+        StrokeKind::Inside,
+    );
+    magnifier(
+        &painter,
+        Pos2::new(rect.left() + 12.0, rect.center().y),
+        MUTED_2,
+    );
+
+    let edit_rect = Rect::from_min_max(
+        Pos2::new(rect.left() + 24.0, rect.top() + 2.0),
+        Pos2::new(rect.right() - 8.0, rect.bottom() - 2.0),
+    );
     let mut child = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(rect)
+            .max_rect(edit_rect)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    Frame::new()
-        .fill(INPUT)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::symmetric(8, 4))
-        .show(&mut child, |ui| {
-            ui.set_width(rect.width() - 2.0);
-            ui.horizontal(|ui| {
-                let (icon_rect, _) = ui.allocate_exact_size(Vec2::splat(11.0), Sense::hover());
-                magnifier(ui.painter(), icon_rect.center(), MUTED_2);
-                ui.add(
-                    egui::TextEdit::singleline(&mut app.search)
-                        .frame(egui::Frame::NONE)
-                        .font(FontId::proportional(9.5))
-                        .hint_text("Buscar…")
-                        .desired_width(rect.width() - 46.0),
-                );
-            });
-        });
+    child.add(
+        egui::TextEdit::singleline(&mut app.search)
+            .frame(egui::Frame::NONE)
+            .font(FontId::proportional(9.5))
+            .hint_text("Buscar…")
+            .margin(Margin::ZERO)
+            .desired_width(edit_rect.width()),
+    );
 }
 
 fn picker_filter(app: &mut Shared, ui: &mut Ui, rect: Rect) {

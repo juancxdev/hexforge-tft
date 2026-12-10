@@ -198,3 +198,16 @@ fn find_assets_dir() -> Option<PathBuf> {
         .into_iter()
         .find(|path| path.join("champions").is_dir())
 }
+
+/// Icono de ventana (task bar) a partir del isotipo del sidebar.
+pub fn window_icon() -> Option<egui::IconData> {
+    let root = find_assets_dir()?;
+    let path = root.join("ui").join("logo.png");
+    let image = image::open(&path).ok()?.into_rgba8();
+    let (width, height) = image.dimensions();
+    Some(egui::IconData {
+        rgba: image.into_raw(),
+        width,
+        height,
+    })
+}

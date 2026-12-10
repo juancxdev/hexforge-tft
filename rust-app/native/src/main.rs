@@ -155,14 +155,18 @@ fn install_fonts(ctx: &egui::Context) {
 }
 
 fn main() -> eframe::Result {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Hexforge · TFT Comp Studio")
+        .with_inner_size([1888.0, 993.0])
+        .with_min_inner_size([1024.0, 700.0])
+        .with_max_inner_size([1920.0, 1200.0])
+        .with_maximized(true)
+        .with_transparent(true);
+    if let Some(icon) = assets::window_icon() {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Hexforge · TFT Comp Studio")
-            .with_inner_size([1888.0, 993.0])
-            .with_min_inner_size([1024.0, 700.0])
-            .with_max_inner_size([1920.0, 1200.0])
-            .with_maximized(true)
-            .with_transparent(true),
+        viewport,
         ..Default::default()
     };
 

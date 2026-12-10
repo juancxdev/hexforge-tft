@@ -704,9 +704,10 @@ fn brand_row(app: &mut Shared, ui: &mut Ui, open: bool) {
         response.on_hover_text("Colapsar sidebar");
     } else {
         // Only the mark remains in the collapsed header; it is also the
-        // control that opens the sidebar again.
+        // control that opens the sidebar again. The 32x32 button is centered
+        // on the mark, which sits on the same grid column as the wordmark.
         let logo = Rect::from_min_size(
-            Pos2::new(rect.left() + 4.0, rect.top() + 8.0),
+            Pos2::new(rect.left() - 2.0, rect.top() + 8.0),
             Vec2::splat(32.0),
         );
         if let Some(texture) = app.assets.ui_image(ui.ctx(), "logo") {

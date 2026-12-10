@@ -3012,7 +3012,16 @@ fn save_button(ui: &mut Ui) -> Response {
 }
 
 fn overlay_button(ui: &mut Ui) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(80.0, 36.0), Sense::click());
+    // Same paddings and typography as the primary (Guardar) button:
+    // icon centered at 17 px, label at 28 px, 8 px right padding.
+    let font = bold(11.0);
+    let text_width = ui
+        .painter()
+        .layout_no_wrap("Overlay".to_owned(), font.clone(), GOLD)
+        .size()
+        .x;
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(28.0 + text_width + 8.0, 36.0), Sense::click());
     let hovered = response.hovered();
     let painter = ui.painter();
     painter.rect_filled(
@@ -3040,15 +3049,15 @@ fn overlay_button(ui: &mut Ui) -> Response {
     let color = if hovered { GOLD_BRIGHT } else { GOLD };
 
     // Picture-in-picture glyph: the overlay on top of the board.
-    let icon = Pos2::new(rect.left() + 15.0, rect.center().y);
+    let icon = Pos2::new(rect.left() + 17.0, rect.center().y);
     painter.rect_stroke(
-        Rect::from_center_size(icon + Vec2::new(-2.0, -0.5), Vec2::new(12.0, 9.0)),
+        Rect::from_center_size(icon, Vec2::new(12.0, 8.5)),
         CornerRadius::same(2),
         Stroke::new(1.2, color),
         StrokeKind::Inside,
     );
     painter.rect_filled(
-        Rect::from_center_size(icon + Vec2::new(2.5, 2.0), Vec2::new(7.0, 5.0)),
+        Rect::from_center_size(icon + Vec2::new(2.5, 1.8), Vec2::new(5.0, 3.4)),
         CornerRadius::same(1),
         color,
     );
@@ -3056,7 +3065,7 @@ fn overlay_button(ui: &mut Ui) -> Response {
         Pos2::new(rect.left() + 28.0, rect.center().y),
         Align2::LEFT_CENTER,
         "Overlay",
-        bold(10.5),
+        font,
         color,
     );
     response.on_hover_text("Mostrar u ocultar el overlay")

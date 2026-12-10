@@ -146,6 +146,7 @@ fn background(app: &mut Shared, ctx: &egui::Context) {
 fn top_bar(app: &mut Shared, ui: &mut Ui) {
     egui::Panel::top("top")
         .exact_size(TOP_BAR_H)
+        .show_separator_line(false)
         .frame(
             Frame::new()
                 // Fully transparent: the body artwork must run underneath.
@@ -198,7 +199,7 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                     if save_button(ui).clicked() {
                         save_now(app);
                     }
-                    if outline_gold_button(ui, "Overlay").clicked() {
+                    if overlay_button(ui).clicked() {
                         app.overlay_open = !app.overlay_open;
                     }
                     if icon_button(ui, "export", "Exportar composiciones").clicked() {
@@ -3010,14 +3011,55 @@ fn save_button(ui: &mut Ui) -> Response {
     response
 }
 
-fn outline_gold_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(
-        egui::Button::new(RichText::new(text).font(bold(10.5)).color(GOLD))
-            .fill(Color32::TRANSPARENT)
-            .stroke(Stroke::new(1.0, alpha(GOLD, 72)))
-            .corner_radius(CornerRadius::same(10))
-            .min_size(Vec2::new(65.0, 36.0)),
-    )
+fn overlay_button(ui: &mut Ui) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(80.0, 36.0), Sense::click());
+    let hovered = response.hovered();
+    let painter = ui.painter();
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(10),
+        if hovered {
+            alpha(GOLD, 26)
+        } else {
+            Color32::TRANSPARENT
+        },
+    );
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(10),
+        Stroke::new(
+            1.0,
+            if hovered {
+                alpha(GOLD, 165)
+            } else {
+                alpha(GOLD, 72)
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    let color = if hovered { GOLD_BRIGHT } else { GOLD };
+
+    // Picture-in-picture glyph: the overlay on top of the board.
+    let icon = Pos2::new(rect.left() + 15.0, rect.center().y);
+    painter.rect_stroke(
+        Rect::from_center_size(icon + Vec2::new(-2.0, -0.5), Vec2::new(12.0, 9.0)),
+        CornerRadius::same(2),
+        Stroke::new(1.2, color),
+        StrokeKind::Inside,
+    );
+    painter.rect_filled(
+        Rect::from_center_size(icon + Vec2::new(2.5, 2.0), Vec2::new(7.0, 5.0)),
+        CornerRadius::same(1),
+        color,
+    );
+    painter.text(
+        Pos2::new(rect.left() + 28.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        "Overlay",
+        bold(10.5),
+        color,
+    );
+    response.on_hover_text("Mostrar u ocultar el overlay")
 }
 
 fn icon_button(ui: &mut Ui, kind: &str, tooltip: &str) -> Response {

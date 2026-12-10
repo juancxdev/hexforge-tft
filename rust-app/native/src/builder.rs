@@ -139,11 +139,13 @@ fn background(app: &mut Shared, ctx: &egui::Context) {
 // ---------------------------------------------------------------- top bar
 
 fn top_bar(app: &mut Shared, ui: &mut Ui) {
-    egui::Panel::top("top")
+    let panel = egui::Panel::top("top")
         .exact_size(TOP_BAR_H)
         .frame(
             Frame::new()
-                .fill(Color32::TRANSPARENT)
+                // The bar is opaque: it must not show the body artwork
+                // (the Penpot top bar simply sat on top of it).
+                .fill(BODY)
                 .inner_margin(Margin {
                     left: 24,
                     right: 24,
@@ -207,6 +209,16 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                 });
             });
         });
+
+    // Keep the hairline that separates the bar from the body art.
+    let bar = panel.response.rect;
+    ui.painter().line_segment(
+        [
+            Pos2::new(bar.left(), bar.bottom() - 0.5),
+            Pos2::new(bar.right(), bar.bottom() - 0.5),
+        ],
+        Stroke::new(1.0, BORDER_SOFT),
+    );
 }
 
 fn save_now(app: &mut Shared) {

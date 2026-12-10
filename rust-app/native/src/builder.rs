@@ -194,14 +194,14 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                     if save_button(ui).clicked() {
                         save_now(app);
                     }
-                    if overlay_button(ui).clicked() {
+                    if icon_button(ui, "overlay", "Mostrar u ocultar el overlay").clicked() {
                         app.overlay_open = !app.overlay_open;
                     }
                     if icon_button(ui, "export", "Exportar composiciones").clicked() {
                         export(app);
                     }
-                    if icon_button(ui, "panel", "Mostrar u ocultar el panel derecho").clicked() {
-                        app.right_panel_open = !app.right_panel_open;
+                    if icon_button(ui, "delete", "Eliminar composición").clicked() {
+                        app.delete_comp();
                     }
                     if icon_button(ui, "import", "Importar composiciones").clicked() {
                         import(app);
@@ -3088,66 +3088,6 @@ fn save_button(ui: &mut Ui) -> Response {
     response
 }
 
-fn overlay_button(ui: &mut Ui) -> Response {
-    // Same paddings and typography as the primary (Guardar) button:
-    // icon centered at 17 px, label at 28 px, 8 px right padding.
-    let font = bold(11.0);
-    let text_width = ui
-        .painter()
-        .layout_no_wrap("Overlay".to_owned(), font.clone(), GOLD)
-        .size()
-        .x;
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(28.0 + text_width + 8.0, 36.0), Sense::click());
-    let hovered = response.hovered();
-    let painter = ui.painter();
-    painter.rect_filled(
-        rect,
-        CornerRadius::same(10),
-        if hovered {
-            alpha(GOLD, 26)
-        } else {
-            Color32::TRANSPARENT
-        },
-    );
-    painter.rect_stroke(
-        rect,
-        CornerRadius::same(10),
-        Stroke::new(
-            1.0,
-            if hovered {
-                alpha(GOLD, 165)
-            } else {
-                alpha(GOLD, 72)
-            },
-        ),
-        StrokeKind::Inside,
-    );
-    let color = if hovered { GOLD_BRIGHT } else { GOLD };
-
-    // Picture-in-picture glyph: the overlay on top of the board.
-    let icon = Pos2::new(rect.left() + 17.0, rect.center().y);
-    painter.rect_stroke(
-        Rect::from_center_size(icon, Vec2::new(12.0, 8.5)),
-        CornerRadius::same(2),
-        Stroke::new(1.2, color),
-        StrokeKind::Inside,
-    );
-    painter.rect_filled(
-        Rect::from_center_size(icon + Vec2::new(2.5, 1.8), Vec2::new(5.0, 3.4)),
-        CornerRadius::same(1),
-        color,
-    );
-    painter.text(
-        Pos2::new(rect.left() + 28.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        "Overlay",
-        font,
-        color,
-    );
-    response.on_hover_text("Mostrar u ocultar el overlay")
-}
-
 fn icon_button(ui: &mut Ui, kind: &str, tooltip: &str) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::click());
     let hovered = response.hovered();
@@ -3219,6 +3159,55 @@ fn icon_button(ui: &mut Ui, kind: &str, tooltip: &str) -> Response {
                 ],
                 Stroke::new(1.4, color),
             );
+        }
+        "overlay" => {
+            let c = rect.center();
+            painter.rect_stroke(
+                Rect::from_center_size(c + Vec2::new(-1.5, 0.0), Vec2::new(12.0, 9.0)),
+                CornerRadius::same(2),
+                Stroke::new(1.2, color),
+                StrokeKind::Inside,
+            );
+            painter.rect_filled(
+                Rect::from_center_size(c + Vec2::new(1.2, 1.6), Vec2::new(4.6, 3.2)),
+                CornerRadius::same(1),
+                color,
+            );
+        }
+        "delete" => {
+            let c = rect.center();
+            painter.line_segment(
+                [
+                    Pos2::new(c.x - 6.0, c.y - 4.0),
+                    Pos2::new(c.x + 6.0, c.y - 4.0),
+                ],
+                Stroke::new(1.3, color),
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x - 2.2, c.y - 6.2),
+                    Pos2::new(c.x + 2.2, c.y - 6.2),
+                ],
+                Stroke::new(1.3, color),
+            );
+            painter.rect_stroke(
+                Rect::from_min_max(
+                    Pos2::new(c.x - 4.4, c.y - 2.4),
+                    Pos2::new(c.x + 4.4, c.y + 6.2),
+                ),
+                CornerRadius::same(2),
+                Stroke::new(1.3, color),
+                StrokeKind::Inside,
+            );
+            for dx in [-1.6, 0.0, 1.6] {
+                painter.line_segment(
+                    [
+                        Pos2::new(c.x + dx, c.y - 0.4),
+                        Pos2::new(c.x + dx, c.y + 4.2),
+                    ],
+                    Stroke::new(1.0, color),
+                );
+            }
         }
         _ => {
             let outer = Rect::from_center_size(rect.center(), Vec2::new(14.0, 12.0));

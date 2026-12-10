@@ -498,17 +498,17 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
                     CornerRadius::same(10),
                     if hovered { GOLD_BRIGHT } else { GOLD },
                 );
-                // Drawn as two bars so the glyph is optically centered in the
-                // square, unlike a text "+" and its font bearings.
-                let arm = 5.5;
-                let thickness = 2.0;
+                // Draw the plus as two bars so it is optically centered, but
+                // keep the same footprint as the one baked into the open
+                // sidebar button (~5x6 px ink).
+                let thickness = 1.5;
                 ui.painter().rect_filled(
-                    Rect::from_center_size(rect.center(), Vec2::new(arm * 2.0, thickness)),
+                    Rect::from_center_size(rect.center(), Vec2::new(5.0, thickness)),
                     CornerRadius::same(1),
                     GOLD_DEEP,
                 );
                 ui.painter().rect_filled(
-                    Rect::from_center_size(rect.center(), Vec2::new(thickness, arm * 2.0)),
+                    Rect::from_center_size(rect.center(), Vec2::new(thickness, 6.0)),
                     CornerRadius::same(1),
                     GOLD_DEEP,
                 );

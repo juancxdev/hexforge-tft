@@ -152,32 +152,20 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                 }),
         )
         .show(ui, |ui| {
-            let rect = ui.max_rect();
-            let shade = Rect::from_min_size(rect.min, Vec2::new(430.0, rect.height()));
-            let mut mesh = egui::Mesh::default();
-            mesh.colored_vertex(
-                shade.left_top(),
-                Color32::from_rgba_unmultiplied(12, 14, 10, 110),
-            );
-            mesh.colored_vertex(
-                shade.left_bottom(),
-                Color32::from_rgba_unmultiplied(12, 14, 10, 110),
-            );
-            mesh.colored_vertex(shade.right_top(), Color32::TRANSPARENT);
-            mesh.colored_vertex(shade.right_bottom(), Color32::TRANSPARENT);
-            mesh.add_triangle(0, 1, 2);
-            mesh.add_triangle(1, 3, 2);
-            ui.painter().add(egui::Shape::mesh(mesh));
-
             ui.horizontal_centered(|ui| {
                 ui.vertical(|ui| {
-                    ui.add_space(2.0);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.add_space(10.0);
+                    let (status, status_color) = if app.dirty {
+                        ("BORRADOR", GOLD)
+                    } else {
+                        ("GUARDADO", GREEN)
+                    };
                     ui.horizontal(|ui| {
-                        let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-                        draw_star(ui.painter(), dot.center(), 4.0, GOLD);
-                        ui.label(RichText::new("Borrador").font(bold(9.5)).color(TEXT_SOFT));
+                        section_bar_colored(ui, status_color);
+                        ui.label(RichText::new(status).font(bold(9.0)).color(status_color));
                     });
-                    ui.add_space(1.0);
+                    ui.add_space(-6.0);
                     let mut name = app.comp().name.clone();
                     let response = ui.add(
                         egui::TextEdit::singleline(&mut name)
@@ -1670,8 +1658,12 @@ fn central_panel(app: &mut Shared, ui: &mut Ui) {
 }
 
 fn section_bar(ui: &mut Ui) {
+    section_bar_colored(ui, GOLD);
+}
+
+fn section_bar_colored(ui: &mut Ui, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(3.0, 10.0), Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::same(1), GOLD);
+    ui.painter().rect_filled(rect, CornerRadius::same(1), color);
     ui.add_space(1.0);
 }
 

@@ -2784,6 +2784,17 @@ fn champion_card(app: &mut Shared, ui: &mut Ui, champ: &crate::data::Champion, c
             Color32::WHITE,
         );
     }
+    let base = if hovered {
+        Color32::from_rgb(20, 24, 33)
+    } else {
+        CARD
+    };
+    round_corners(
+        &painter,
+        portrait,
+        7.0,
+        crate::hex::mix(base, color, 0.12),
+    );
     painter.rect_stroke(
         portrait,
         CornerRadius::same(7),

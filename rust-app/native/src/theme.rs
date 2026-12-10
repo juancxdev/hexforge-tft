@@ -203,3 +203,51 @@ pub fn pill(ui: &mut egui::Ui, text: &str, color: Color32) {
         color,
     );
 }
+
+/// Paints the four corner wedges of a rounded rectangle with `color`, so an
+/// image drawn inside `rect` looks clipped to the rounded shape.
+pub fn round_corners(painter: &Painter, rect: Rect, radius: f32, color: Color32) {
+    let r = radius
+        .min(rect.width() * 0.5)
+        .min(rect.height() * 0.5);
+    if r <= 0.5 {
+        return;
+    }
+    use std::f32::consts::{FRAC_PI_2, PI};
+    const STEPS: usize = 5;
+    let corners = [
+        (
+            rect.left_top(),
+            Pos2::new(rect.left() + r, rect.top() + r),
+            PI,
+        ),
+        (
+            rect.right_top(),
+            Pos2::new(rect.right() - r, rect.top() + r),
+            PI + FRAC_PI_2,
+        ),
+        (
+            rect.right_bottom(),
+            Pos2::new(rect.right() - r, rect.bottom() - r),
+            0.0,
+        ),
+        (
+            rect.left_bottom(),
+            Pos2::new(rect.left() + r, rect.bottom() - r),
+            FRAC_PI_2,
+        ),
+    ];
+    let mut mesh = egui::Mesh::default();
+    for (corner, center, start) in corners {
+        let base = mesh.vertices.len() as u32;
+        mesh.colored_vertex(corner, color);
+        for i in 0..=STEPS {
+            let angle = start + (i as f32 / STEPS as f32) * FRAC_PI_2;
+            mesh.colored_vertex(center + Vec2::new(angle.cos(), angle.sin()) * r, color);
+        }
+        for i in 0..STEPS {
+            mesh.add_triangle(base, base + 1 + i as u32, base + 2 + i as u32);
+        }
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}

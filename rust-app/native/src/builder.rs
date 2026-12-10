@@ -92,36 +92,36 @@ fn background(app: &mut Shared, ctx: &egui::Context) {
     let body = Rect::from_min_max(Pos2::new(sw, screen.top()), screen.max);
     painter.rect_filled(body, CornerRadius::ZERO, BODY);
 
-    // The body artwork comes straight from the Penpot board: banner,
-    // ambient gradients and the top-bar hairline are already baked in.
-    if let Some(texture) = app.assets.ui_image(ctx, "body_bg") {
-        painter.image(
+    // Body artwork on top of the flat body colour. It is never squashed: it
+    // keeps its aspect ratio and is anchored top-left. If the body is narrower
+    // than the image, the canvas crops it on the right; if it is wider, the
+    // image grows to the body width. Only the image has opacity.
+    let clipped_body = painter.with_clip_rect(body);
+    if let Some(texture) = app.assets.ui_image(ctx, "content_bg") {
+        let size = texture.size_vec2();
+        let ratio = size.y / size.x;
+        // Responsive rule: up to 1280 px of body width the art is bounded by a
+        // max height; above that the same value acts as a min height (the image
+        // keeps its ratio and is cropped on the right when needed).
+        let mut height = body.width() * ratio;
+        if body.width() > 1280.0 {
+            height = height.max(580.0);
+        } else {
+            height = height.min(580.0);
+        }
+        let w = height / ratio;
+        clipped_body.image(
             texture.id(),
-            body,
+            Rect::from_min_size(body.min, Vec2::new(w, height)),
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::WHITE,
-        );
-    } else if let Some(texture) = app.assets.ui_image(ctx, "banner") {
-        let banner_h = (body.width() * 0.426).min(body.height() * 0.5);
-        let banner = Rect::from_min_size(body.min, Vec2::new(body.width(), banner_h));
-        let tint = Color32::from_rgba_unmultiplied(118, 132, 82, 210);
-        painter.image(
-            texture.id(),
-            banner,
-            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            tint,
+            Color32::from_white_alpha(204),
         );
     }
 
     // Sidebar surface + its artwork, always clipped to the rail width.
     let sidebar = Rect::from_min_max(Pos2::ZERO, Pos2::new(sw, screen.bottom()));
     painter.rect_filled(sidebar, CornerRadius::ZERO, BODY);
-    let art_name = if app.sidebar_open {
-        "sidebar"
-    } else {
-        "sidebar_clean"
-    };
-    if let Some(texture) = app.assets.ui_image(ctx, art_name) {
+    if let Some(texture) = app.assets.ui_image(ctx, "sidebar_clean") {
         let art = Rect::from_min_size(
             Pos2::new(0.0, screen.bottom() - 320.0),
             Vec2::new(240.0, 320.0),
@@ -453,17 +453,40 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
 
             ui.add_space(6.0);
             if open {
-                // The gold button and the theme card are already painted in
-                // the Penpot artwork; only the hit area is ours.
-                let (_, response) =
+                // Real controls (no artwork baked in the background).
+                let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::click());
+                let hovered = response.hovered();
+                let painter = ui.painter();
+                painter.rect_filled(
+                    rect,
+                    CornerRadius::same(10),
+                    if hovered { GOLD_BRIGHT } else { GOLD },
+                );
+                let galley =
+                    painter.layout_no_wrap("Nueva composición".to_owned(), bold(10.5), GOLD_DEEP);
+                let total = 11.0 + galley.size().x;
+                let start = rect.center().x - total * 0.5;
+                let plus = Pos2::new(start + 2.5, rect.center().y);
+                painter.line_segment(
+                    [plus + Vec2::new(-2.5, 0.0), plus + Vec2::new(2.5, 0.0)],
+                    Stroke::new(1.6, GOLD_DEEP),
+                );
+                painter.line_segment(
+                    [plus + Vec2::new(0.0, -3.0), plus + Vec2::new(0.0, 3.0)],
+                    Stroke::new(1.6, GOLD_DEEP),
+                );
+                painter.galley(
+                    Pos2::new(start + 11.0, rect.center().y - galley.size().y * 0.5),
+                    galley,
+                    GOLD_DEEP,
+                );
                 if response.clicked() {
                     app.new_comp();
                 }
                 response.on_hover_text("Nueva composición");
                 ui.add_space(10.0);
-                let _ =
-                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::hover());
+                theme_box(ui, true);
             } else {
                 let (rect, response) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::click());
@@ -963,6 +986,7 @@ fn right_panel(app: &mut Shared, ui: &mut Ui) {
     egui::Panel::right("right")
         .exact_size(340.0)
         .resizable(false)
+        .show_separator_line(false)
         .frame(
             Frame::new()
                 .fill(Color32::TRANSPARENT)

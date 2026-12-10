@@ -8,7 +8,7 @@ pub const BG: Color32 = Color32::from_rgb(10, 11, 13);
 pub const BODY: Color32 = Color32::from_rgb(23, 28, 36);
 pub const BG_2: Color32 = BODY;
 /// Glass cards (Body #171c24 at 95%).
-pub const PANEL: Color32 = Color32::from_rgba_unmultiplied_const(23, 28, 36, 242);
+pub const PANEL: Color32 = Color32::from_rgb(23, 28, 36);
 pub const PANEL_2: Color32 = Color32::from_rgb(20, 24, 33);
 pub const PANEL_3: Color32 = Color32::from_rgb(28, 26, 22);
 pub const CARD: Color32 = PANEL;
@@ -17,7 +17,7 @@ pub const CARD_ACTIVE: Color32 = PANEL_3;
 /// Inputs and segmented controls.
 pub const INPUT: Color32 = Color32::from_rgb(16, 20, 26);
 /// Board area behind the hexes.
-pub const SUNKEN: Color32 = Color32::from_rgba_unmultiplied_const(11, 14, 19, 204);
+pub const SUNKEN: Color32 = Color32::from_rgb(11, 14, 19);
 pub const BORDER: Color32 = Color32::from_rgb(35, 40, 51);
 pub const BORDER_SOFT: Color32 = Color32::from_rgb(31, 37, 48);
 pub const TEXT: Color32 = Color32::from_rgb(242, 243, 245);

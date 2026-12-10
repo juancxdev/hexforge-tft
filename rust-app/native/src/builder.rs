@@ -194,14 +194,14 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                     if save_button(ui).clicked() {
                         save_now(app);
                     }
-                    if icon_button(ui, "overlay", "Mostrar u ocultar el overlay").clicked() {
+                    if overlay_button(ui).clicked() {
                         app.overlay_open = !app.overlay_open;
-                    }
-                    if icon_button(ui, "export", "Exportar composiciones").clicked() {
-                        export(app);
                     }
                     if icon_button(ui, "delete", "Eliminar composición").clicked() {
                         app.delete_comp();
+                    }
+                    if icon_button(ui, "export", "Exportar composiciones").clicked() {
+                        export(app);
                     }
                     if icon_button(ui, "import", "Importar composiciones").clicked() {
                         import(app);
@@ -3088,8 +3088,15 @@ fn save_button(ui: &mut Ui) -> Response {
     response
 }
 
-fn icon_button(ui: &mut Ui, kind: &str, tooltip: &str) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::click());
+fn overlay_button(ui: &mut Ui) -> Response {
+    let font = bold(10.5);
+    let text_w = ui
+        .painter()
+        .layout_no_wrap("Overlay".to_owned(), font.clone(), GOLD)
+        .size()
+        .x;
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(44.0 + text_w, 36.0), Sense::click());
     let hovered = response.hovered();
     let painter = ui.painter();
     painter.rect_filled(
@@ -3114,7 +3121,70 @@ fn icon_button(ui: &mut Ui, kind: &str, tooltip: &str) -> Response {
         ),
         StrokeKind::Inside,
     );
-    let color = if hovered { GOLD_BRIGHT } else { MUTED };
+    let color = if hovered { GOLD_BRIGHT } else { GOLD };
+    let c = Pos2::new(rect.left() + 18.0, rect.center().y);
+    painter.rect_stroke(
+        Rect::from_center_size(c + Vec2::new(-1.5, 0.0), Vec2::new(12.0, 9.0)),
+        CornerRadius::same(2),
+        Stroke::new(1.2, color),
+        StrokeKind::Inside,
+    );
+    painter.rect_filled(
+        Rect::from_center_size(c + Vec2::new(1.2, 1.6), Vec2::new(4.6, 3.2)),
+        CornerRadius::same(1),
+        color,
+    );
+    painter.text(
+        Pos2::new(rect.left() + 30.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        "Overlay",
+        font,
+        color,
+    );
+    response.on_hover_text("Mostrar u ocultar el overlay")
+}
+
+fn icon_button(ui: &mut Ui, kind: &str, tooltip: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::click());
+    let hovered = response.hovered();
+    let painter = ui.painter();
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(10),
+        if hovered {
+            CARD_ACTIVE
+        } else {
+            Color32::from_rgb(23, 26, 31)
+        },
+    );
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(10),
+        Stroke::new(
+            1.0,
+            if hovered {
+                if kind == "delete" {
+                    alpha(RED, 140)
+                } else {
+                    alpha(GOLD, 110)
+                }
+            } else {
+                Color32::from_rgb(38, 42, 49)
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    let color = if kind == "delete" {
+        if hovered {
+            Color32::from_rgb(255, 120, 120)
+        } else {
+            RED
+        }
+    } else if hovered {
+        GOLD_BRIGHT
+    } else {
+        MUTED
+    };
     match kind {
         "import" => {
             let c = rect.center();

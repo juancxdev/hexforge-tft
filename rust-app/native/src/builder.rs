@@ -1104,7 +1104,7 @@ struct RowView {
 
 fn synergy_row(app: &mut Shared, ui: &mut Ui, row: RowView) {
     let expanded = app.expanded_trait.as_deref() == Some(row.slug.as_str());
-    let height = if expanded { 44.0 + 64.0 } else { 44.0 };
+    let height = if expanded { 56.0 + 62.0 } else { 56.0 };
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::click());
 
@@ -1185,7 +1185,7 @@ fn synergy_row(app: &mut Shared, ui: &mut Ui, row: RowView) {
 
     let text_x = rect.left() + 42.0;
     painter.text(
-        Pos2::new(text_x, rect.top() + 8.0),
+        Pos2::new(text_x, rect.top() + 7.0),
         Align2::LEFT_TOP,
         &row.name,
         bold(11.5),
@@ -1203,7 +1203,7 @@ fn synergy_row(app: &mut Shared, ui: &mut Ui, row: RowView) {
     for (index, needed) in row.breakpoints.iter().enumerate() {
         if index > 0 {
             painter.text(
-                Pos2::new(x, rect.top() + 24.0),
+                Pos2::new(x, rect.top() + 25.0),
                 Align2::LEFT_TOP,
                 "·",
                 FontId::proportional(9.0),
@@ -1213,7 +1213,7 @@ fn synergy_row(app: &mut Shared, ui: &mut Ui, row: RowView) {
         }
         let reached = row.count >= *needed;
         painter.text(
-            Pos2::new(x, rect.top() + 24.0),
+            Pos2::new(x, rect.top() + 25.0),
             Align2::LEFT_TOP,
             needed.to_string(),
             FontId::proportional(9.0),
@@ -1221,15 +1221,20 @@ fn synergy_row(app: &mut Shared, ui: &mut Ui, row: RowView) {
         );
         x += if *needed >= 10 { 12.0 } else { 7.0 };
     }
-    let effect_x = x + 8.0;
-    let clipped = painter.with_clip_rect(Rect::from_min_max(
-        Pos2::new(effect_x, rect.top() + 23.0),
-        Pos2::new(rect.right() - 8.0, rect.top() + 38.0),
-    ));
-    clipped.text(
-        Pos2::new(effect_x, rect.top() + 24.0),
-        Align2::LEFT_TOP,
+
+    // Bonus description on its own line, so it never squeezes the row.
+    let effect_w = rect.right() - 10.0 - text_x;
+    let effect = ellipsize(
+        painter,
         &row.effect,
+        FontId::proportional(9.0),
+        MUTED_2,
+        effect_w,
+    );
+    painter.text(
+        Pos2::new(text_x, rect.top() + 40.0),
+        Align2::LEFT_TOP,
+        effect,
         FontId::proportional(9.0),
         MUTED_2,
     );
@@ -1242,11 +1247,11 @@ fn synergy_row(app: &mut Shared, ui: &mut Ui, row: RowView) {
             rect.width() - 24.0,
         );
         let clipped = painter.with_clip_rect(Rect::from_min_max(
-            Pos2::new(rect.left() + 12.0, rect.top() + 44.0),
-            Pos2::new(rect.right() - 10.0, rect.bottom() - 4.0),
+            Pos2::new(rect.left() + 12.0, rect.top() + 56.0),
+            Pos2::new(rect.right() - 10.0, rect.bottom() - 6.0),
         ));
         clipped.galley(
-            Pos2::new(rect.left() + 12.0, rect.top() + 45.0),
+            Pos2::new(rect.left() + 12.0, rect.top() + 57.0),
             text,
             TEXT_SOFT,
         );
@@ -1857,6 +1862,38 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
         FontId::proportional(9.0),
         MUTED_2,
     );
+}
+
+fn ellipsize(
+    painter: &egui::Painter,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    max_w: f32,
+) -> String {
+    if painter
+        .layout_no_wrap(text.to_owned(), font.clone(), color)
+        .size()
+        .x
+        <= max_w
+    {
+        return text.to_owned();
+    }
+    let mut end = text.chars().count();
+    while end > 0 {
+        let candidate: String = text.chars().take(end).collect();
+        let with_ellipsis = format!("{}…", candidate.trim_end());
+        if painter
+            .layout_no_wrap(with_ellipsis.clone(), font.clone(), color)
+            .size()
+            .x
+            <= max_w
+        {
+            return with_ellipsis;
+        }
+        end -= 1;
+    }
+    "…".to_owned()
 }
 
 fn draw_star_badge(painter: &egui::Painter, center: Pos2, d: f32, stars: u8) {

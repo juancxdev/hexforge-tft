@@ -31,7 +31,6 @@ pub fn draw(app: &mut Shared, ui: &mut egui::Ui) {
         app.finish_drag();
     }
     toast(app, &ctx);
-    app.save_if_due();
     if app.dirty {
         ctx.request_repaint_after(Duration::from_millis(500));
     }
@@ -158,7 +157,7 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.add_space(10.0);
-                    let (status, status_color) = if app.dirty {
+                    let (status, status_color) = if app.active_dirty() {
                         ("BORRADOR", GOLD)
                     } else {
                         ("GUARDADO", GREEN)
@@ -216,6 +215,8 @@ fn save_now(app: &mut Shared) {
     match model::save(&app.state) {
         Ok(_) => {
             app.dirty = false;
+            app.dirty_ids.clear();
+            app.saved = app.state.clone();
             app.last_saved = Some(std::time::Instant::now());
             app.toast("Composición guardada", false);
         }
@@ -869,33 +870,24 @@ fn comp_card(app: &mut Shared, ui: &mut Ui, index: usize, open: bool) {
         bold(13.0),
         if is_active { TEXT } else { TEXT_SOFT },
     );
-    if is_active {
-        let pill = Rect::from_min_size(
-            Pos2::new(rect.left() + 12.0, rect.top() + 39.0),
-            Vec2::new(56.0, 14.0),
-        );
-        painter.rect_filled(pill, CornerRadius::same(7), alpha(GOLD, 22));
-        painter.text(
-            pill.center(),
-            Align2::CENTER_CENTER,
-            "Borrador",
-            bold(8.5),
-            GOLD,
-        );
+    let is_dirty = app.comp_dirty(index);
+    let (pill_label, pill_color, pill_w) = if is_dirty {
+        ("Borrador", GOLD, 56.0)
     } else {
-        let pill = Rect::from_min_size(
-            Pos2::new(rect.left() + 12.0, rect.top() + 39.0),
-            Vec2::new(44.0, 14.0),
-        );
-        painter.rect_filled(pill, CornerRadius::same(7), alpha(GREEN, 22));
-        painter.text(
-            pill.center(),
-            Align2::CENTER_CENTER,
-            "Saved",
-            bold(8.5),
-            GREEN,
-        );
-    }
+        ("Guardado", GREEN, 58.0)
+    };
+    let pill = Rect::from_min_size(
+        Pos2::new(rect.left() + 12.0, rect.top() + 39.0),
+        Vec2::new(pill_w, 14.0),
+    );
+    painter.rect_filled(pill, CornerRadius::same(7), alpha(pill_color, 22));
+    painter.text(
+        pill.center(),
+        Align2::CENTER_CENTER,
+        pill_label,
+        bold(8.5),
+        pill_color,
+    );
     painter.text(
         Pos2::new(rect.left() + 75.0, rect.top() + 41.0),
         Align2::LEFT_TOP,

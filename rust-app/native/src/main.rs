@@ -112,8 +112,10 @@ impl eframe::App for Hexforge {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        if let Ok(shared) = self.shared.lock() {
-            let _ = model::save(&shared.state);
+        if let Ok(mut shared) = self.shared.lock() {
+            // Only the persisted snapshot is written: unsaved edits stay in memory.
+            shared.saved.settings = shared.state.settings.clone();
+            let _ = model::save(&shared.saved);
         }
     }
 }

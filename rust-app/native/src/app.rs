@@ -1,7 +1,8 @@
 use crate::assets::Assets;
 use crate::data::Data;
 use crate::model::{self, Comp, Stage, StageId, State, Unit};
-use std::time::{Duration, Instant};
+use std::collections::HashSet;
+use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PickerMode {
@@ -40,7 +41,12 @@ pub struct Shared {
     pub expanded_trait: Option<String>,
     pub toast: Option<Toast>,
     pub assets: Assets,
+    /// Any unsaved change in memory.
     pub dirty: bool,
+    /// Compositions that differ from the persisted snapshot.
+    pub dirty_ids: HashSet<String>,
+    /// Last state written to disk: what a restart would load.
+    pub saved: State,
     pub last_change: Option<Instant>,
     pub last_saved: Option<Instant>,
     pub overlay_settings: bool,
@@ -71,6 +77,7 @@ impl Shared {
         };
         Self {
             data,
+            saved: state.clone(),
             state,
             active,
             stage,
@@ -88,6 +95,7 @@ impl Shared {
             toast: None,
             assets: Assets::new(),
             dirty: false,
+            dirty_ids: HashSet::new(),
             last_change: None,
             last_saved: None,
             overlay_settings: false,
@@ -128,8 +136,22 @@ impl Shared {
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
         self.last_change = Some(Instant::now());
+        let id = self.comp().id.clone();
+        self.dirty_ids.insert(id);
         let now = model::iso_now();
         self.comp_mut().updated_at = now;
+    }
+
+    pub fn comp_dirty(&self, index: usize) -> bool {
+        self.state
+            .comps
+            .get(index)
+            .map(|c| self.dirty_ids.contains(&c.id))
+            .unwrap_or(false)
+    }
+
+    pub fn active_dirty(&self) -> bool {
+        self.comp_dirty(self.active)
     }
 
     pub fn toast(&mut self, text: impl Into<String>, error: bool) {
@@ -138,20 +160,6 @@ impl Shared {
             error,
             at: Instant::now(),
         });
-    }
-
-    pub fn save_if_due(&mut self) {
-        let Some(changed) = self.last_change else {
-            return;
-        };
-        if !self.dirty || changed.elapsed() < Duration::from_millis(450) {
-            return;
-        }
-        self.state.settings.last_comp_id = Some(self.comp().id.clone());
-        if model::save(&self.state).is_ok() {
-            self.dirty = false;
-            self.last_saved = Some(Instant::now());
-        }
     }
 
     pub fn set_stage(&mut self, stage: StageId) {
@@ -176,7 +184,6 @@ impl Shared {
             StageId::Early
         };
         self.state.settings.last_comp_id = Some(comp.id.clone());
-        self.mark_dirty();
     }
 
     pub fn new_comp(&mut self) {
@@ -218,10 +225,24 @@ impl Shared {
             self.toast("Última composición limpiada", false);
             return;
         }
+        let removed = self.state.comps[self.active].id.clone();
         self.state.comps.remove(self.active);
         self.active = self.active.min(self.state.comps.len() - 1);
+        self.dirty_ids.remove(&removed);
         self.selected = None;
-        self.mark_dirty();
+
+        // If the composition was already persisted, drop it from disk right
+        // away so it does not come back on restart. Unsaved ones only exist in
+        // memory, so nothing else is written.
+        if self.saved.comps.iter().any(|c| c.id == removed) {
+            self.saved.comps.retain(|c| c.id != removed);
+            let active_id = self.comp().id.clone();
+            self.saved.settings.last_comp_id = Some(active_id);
+            if let Err(error) = model::save(&self.saved) {
+                self.toast(format!("No se pudo eliminar del disco: {error}"), true);
+                return;
+            }
+        }
         self.toast("Composición eliminada", false);
     }
 

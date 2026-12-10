@@ -1874,21 +1874,35 @@ fn draw_star_badge(painter: &egui::Painter, center: Pos2, d: f32, stars: u8) {
     );
     let text_w = galley.size().x;
     let text_h = galley.size().y;
-    let star_r = d * 0.17;
+    let star_r = d * 0.19;
     let gap = 2.0;
     let total = text_w + gap + star_r * 2.0;
     let left = center.x - total * 0.5;
-    painter.galley(
-        Pos2::new(left, center.y - text_h * 0.5),
-        galley,
-        color,
-    );
-    draw_star(
+    painter.galley(Pos2::new(left, center.y - text_h * 0.5), galley, color);
+    gold_star(
         painter,
         Pos2::new(left + text_w + gap + star_r, center.y),
         star_r,
         color,
     );
+}
+
+fn gold_star(painter: &egui::Painter, center: Pos2, radius: f32, color: Color32) {
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(center, color);
+    let mut points = Vec::with_capacity(11);
+    for i in 0..=10 {
+        let angle = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
+        let r = if i % 2 == 0 { radius } else { radius * 0.45 };
+        points.push(center + Vec2::new(angle.cos() * r, angle.sin() * r));
+    }
+    for p in &points {
+        mesh.colored_vertex(*p, color);
+    }
+    for i in 1..=10u32 {
+        mesh.add_triangle(0, i, i + 1);
+    }
+    painter.add(egui::Shape::mesh(mesh));
 }
 
 fn radial_glow(painter: &egui::Painter, center: Pos2, radius: f32, inner: Color32) {    if radius <= 0.0 {
@@ -2185,7 +2199,7 @@ fn draw_unit_cell(
     }
 
     // Star badge at the top-left: number of stars + star icon.
-    let d = (rect.width() * 0.30).clamp(20.0, 26.0);
+    let d = (rect.width() * 0.32).clamp(24.0, 30.0);
     let center = Pos2::new(rect.left() + 2.0 + d * 0.5, rect.top() + 2.0 + d * 0.5);
     draw_star_badge(painter, center, d, unit.star);
 
@@ -2775,12 +2789,6 @@ fn champion_card(app: &mut Shared, ui: &mut Ui, champ: &crate::data::Champion, c
         CornerRadius::same(7),
         Stroke::new(1.0, alpha(color, 130)),
         StrokeKind::Inside,
-    );
-    draw_cost_circle(
-        &painter,
-        rect.left_top() + Vec2::new(8.0, 8.0),
-        14.0,
-        champ.cost,
     );
     painter.text(
         Pos2::new(rect.center().x, rect.bottom() - 5.0),

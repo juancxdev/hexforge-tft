@@ -152,6 +152,7 @@ pub fn draw_cost_badge(painter: &Painter, rect: Rect, cost: u8) {
 }
 
 /// Round cost badge used by the HTML board and inspector.
+#[allow(dead_code)]
 pub fn draw_cost_circle(painter: &Painter, center: Pos2, diameter: f32, cost: u8) {
     draw_cost_circle_alpha(painter, center, diameter, cost, 1.0);
 }

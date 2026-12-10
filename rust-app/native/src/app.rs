@@ -189,6 +189,8 @@ impl Shared {
         self.toast("Composición creada", false);
     }
 
+    #[allow(dead_code)]
+
     pub fn duplicate_comp(&mut self) {
         let mut copy = self.comp().clone();
         copy.id = model::new_id("comp");
@@ -202,6 +204,8 @@ impl Shared {
         self.mark_dirty();
         self.toast("Composición duplicada", false);
     }
+
+    #[allow(dead_code)]
 
     pub fn delete_comp(&mut self) {
         if self.state.comps.len() <= 1 {
@@ -345,6 +349,8 @@ impl Shared {
         }
     }
 
+    #[allow(dead_code)]
+
     pub fn copy_stage(&mut self, from: StageId) {
         if from == self.stage {
             return;
@@ -363,6 +369,8 @@ impl Shared {
             false,
         );
     }
+
+    #[allow(dead_code)]
 
     pub fn clear_stage(&mut self) {
         let stage = self.stage;

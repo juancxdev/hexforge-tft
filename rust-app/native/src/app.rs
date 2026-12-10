@@ -53,6 +53,10 @@ pub struct Shared {
     pub sidebar_open: bool,
     pub right_panel_open: bool,
     pub sidebar_search_open: bool,
+    /// Inline rename of the active composition.
+    pub renaming: bool,
+    pub rename_focus: bool,
+    pub rename_backup: String,
 }
 
 impl Shared {
@@ -99,6 +103,9 @@ impl Shared {
             sidebar_open,
             right_panel_open: true,
             sidebar_search_open: false,
+            renaming: false,
+            rename_focus: false,
+            rename_backup: String::new(),
         }
     }
 
@@ -164,10 +171,21 @@ impl Shared {
         self.selected = None;
     }
 
+    /// Drops an in-progress inline rename and restores the stored name.
+    fn cancel_rename(&mut self) {
+        if self.renaming {
+            self.renaming = false;
+            if let Some(comp) = self.state.comps.get_mut(self.active) {
+                comp.name = self.rename_backup.clone();
+            }
+        }
+    }
+
     pub fn select_comp(&mut self, index: usize) {
         if index >= self.state.comps.len() {
             return;
         }
+        self.cancel_rename();
         self.active = index;
         self.selected = None;
         self.drag = None;
@@ -184,6 +202,7 @@ impl Shared {
     }
 
     pub fn new_comp(&mut self) {
+        self.cancel_rename();
         let comp = Comp::new("Nueva composición");
         self.state.comps.push(comp);
         self.active = self.state.comps.len() - 1;
@@ -196,6 +215,7 @@ impl Shared {
     #[allow(dead_code)]
 
     pub fn duplicate_comp(&mut self) {
+        self.cancel_rename();
         let mut copy = self.comp().clone();
         copy.id = model::new_id("comp");
         copy.name = format!("{} (copia)", copy.name);
@@ -212,6 +232,7 @@ impl Shared {
     #[allow(dead_code)]
 
     pub fn delete_comp(&mut self) {
+        self.cancel_rename();
         if self.state.comps.len() <= 1 {
             let removed = self.state.comps.first().map(|c| c.id.clone());
             self.state.comps.clear();

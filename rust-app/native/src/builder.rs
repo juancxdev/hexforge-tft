@@ -201,9 +201,25 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                         ui.label(RichText::new(status).font(bold(9.0)).color(status_color));
                     });
                     ui.add_space(-6.0);
-                    let mut name = app.comp().name.clone();
-                    let response = ui.add(
-                        egui::TextEdit::singleline(&mut name)
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let mut name = app.comp().name.clone();
+                        // Hug the text so the pencil sits right next to the name.
+                        let shown = if name.trim().is_empty() {
+                            "Nombre de la composición".to_owned()
+                        } else {
+                            name.clone()
+                        };
+                        let text_w = ui
+                            .fonts_mut(|f| f.layout_no_wrap(shown, bold(20.0), TEXT))
+                            .size()
+                            .x;
+                        let width = if app.renaming {
+                            (text_w + 36.0).clamp(200.0, 520.0)
+                        } else {
+                            text_w + 8.0
+                        };
+                        let mut edit = egui::TextEdit::singleline(&mut name)
                             .font(bold(20.0))
                             .text_color(TEXT)
                             .frame(egui::Frame::NONE)
@@ -213,13 +229,37 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                                 top: 1,
                                 bottom: 1,
                             })
-                            .desired_width(340.0)
-                            .hint_text("Nombre de la composición"),
-                    );
-                    if response.changed() {
-                        app.comp_mut().name = name;
-                        app.mark_dirty();
-                    }
+                            .desired_width(width)
+                            .hint_text("Nombre de la composición");
+                        if !app.renaming {
+                            edit = edit.interactive(false);
+                        }
+                        let response = ui.add(edit);
+                        if app.renaming {
+                            if app.rename_focus {
+                                response.request_focus();
+                                app.rename_focus = false;
+                            }
+                            if response.changed() {
+                                app.comp_mut().name = name;
+                            }
+                            let enter = response.lost_focus()
+                                && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            if small_icon(ui, "check", "Aceptar nombre").clicked() || enter {
+                                app.renaming = false;
+                                app.mark_dirty();
+                            } else if small_icon(ui, "close", "Descartar cambio").clicked()
+                                || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                            {
+                                app.renaming = false;
+                                app.comp_mut().name = app.rename_backup.clone();
+                            }
+                        } else if small_icon(ui, "edit", "Editar nombre").clicked() {
+                            app.renaming = true;
+                            app.rename_focus = true;
+                            app.rename_backup = app.comp().name.clone();
+                        }
+                    });
                 });
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -3112,6 +3152,105 @@ fn save_button(ui: &mut Ui) -> Response {
         GOLD_DEEP,
     );
     response
+}
+
+fn small_icon(ui: &mut Ui, kind: &str, tooltip: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
+    let hovered = response.hovered();
+    let painter = ui.painter();
+    if hovered {
+        painter.rect_filled(rect, CornerRadius::same(7), PANEL_3);
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(7),
+            Stroke::new(1.0, alpha(GOLD, 90)),
+            StrokeKind::Inside,
+        );
+    }
+    let color = match kind {
+        "check" => {
+            if hovered {
+                GOLD_BRIGHT
+            } else {
+                GREEN
+            }
+        }
+        "close" => {
+            if hovered {
+                RED
+            } else {
+                TEXT_SOFT
+            }
+        }
+        _ => {
+            if hovered {
+                GOLD_BRIGHT
+            } else {
+                TEXT_SOFT
+            }
+        }
+    };
+    let c = rect.center();
+    match kind {
+        "edit" => {
+            // Solid pencil pointing up-right.
+            let dir = Vec2::new(0.7071, -0.7071);
+            let nrm = Vec2::new(0.7071, 0.7071);
+            let len = 4.6;
+            let wide = 2.15;
+            let tip = c + dir * (len + 2.6);
+            let shoulder = c + dir * (len - 0.6);
+            let tail = c - dir * (len + 1.2);
+            let s1 = shoulder + nrm * wide;
+            let s2 = shoulder - nrm * wide;
+            let t1 = tail + nrm * wide;
+            let t2 = tail - nrm * wide;
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![tip, s1, t1, t2, s2],
+                color,
+                Stroke::NONE,
+            ));
+            // Eraser band near the tail.
+            let band = tail + dir * 2.0;
+            ui.painter().line_segment(
+                [band + nrm * wide, band - nrm * wide],
+                Stroke::new(1.0, alpha(BODY, 200)),
+            );
+        }
+        "check" => {
+            painter.line_segment(
+                [
+                    Pos2::new(c.x - 4.0, c.y),
+                    Pos2::new(c.x - 1.0, c.y + 3.0),
+                ],
+                Stroke::new(1.5, color),
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x - 1.0, c.y + 3.0),
+                    Pos2::new(c.x + 4.0, c.y - 3.0),
+                ],
+                Stroke::new(1.5, color),
+            );
+        }
+        _ => {
+            painter.line_segment(
+                [
+                    Pos2::new(c.x - 3.0, c.y - 3.0),
+                    Pos2::new(c.x + 3.0, c.y + 3.0),
+                ],
+                Stroke::new(1.5, color),
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(c.x + 3.0, c.y - 3.0),
+                    Pos2::new(c.x - 3.0, c.y + 3.0),
+                ],
+                Stroke::new(1.5, color),
+            );
+        }
+    }
+    response.on_hover_text(tooltip)
 }
 
 fn overlay_button(ui: &mut Ui) -> Response {

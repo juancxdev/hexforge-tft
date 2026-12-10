@@ -1654,7 +1654,7 @@ fn central_panel(app: &mut Shared, ui: &mut Ui) {
             let by_height = ((avail_h - 408.0) / 4.545).clamp(46.0, 72.0);
             let cell = by_width.min(by_height).clamp(46.0, 72.0);
             let grid_h = cell / 0.88 * 4.0 + 18.0;
-            let board_h = grid_h + 114.0;
+            let board_h = grid_h + 152.0;
 
             board_card(app, ui, cell, board_h);
             ui.add_space(16.0);
@@ -1675,10 +1675,11 @@ fn section_bar_colored(ui: &mut Ui, color: Color32) {
 
 fn panel_icon(painter: &egui::Painter, rect: Rect, kind: &str) {
     if kind == "board" {
-        let hex = Rect::from_center_size(rect.center(), Vec2::splat(24.0));
+        let scale = (rect.height() / 28.0).clamp(0.6, 1.6);
+        let hex = Rect::from_center_size(rect.center(), Vec2::splat(24.0 * scale));
         crate::hex::stroke(painter, hex, Stroke::new(1.4, GOLD));
-        let s = 3.4;
-        let gap = 2.4;
+        let s = 3.4 * scale;
+        let gap = 2.4 * scale;
         for row in 0..2 {
             for col in 0..2 {
                 let cell = Rect::from_min_size(
@@ -1724,26 +1725,22 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
 
     let mut child = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(rect.shrink(12.0))
+            .max_rect(Rect::from_min_max(
+                rect.min + Vec2::new(20.0, 12.0),
+                rect.max - Vec2::new(20.0, 12.0),
+            ))
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
+    child.spacing_mut().item_spacing.y = 0.0;
     let content_w = child.available_width();
 
     // Head ------------------------------------------------------------
     let (head, _) = child.allocate_exact_size(Vec2::new(content_w, 36.0), Sense::hover());
-    let icon_rect = Rect::from_min_size(head.left_top() + Vec2::new(0.0, 4.0), Vec2::splat(28.0));
-    panel_icon(&child.painter(), icon_rect, "board");
     let units = app.stage_ref().filled();
-    child.painter().text(
-        Pos2::new(head.left() + 36.0, head.top() + 1.0),
-        Align2::LEFT_TOP,
-        "TABLERO",
-        bold(10.0),
-        TEXT_SOFT,
-    );
-    child.painter().text(
-        Pos2::new(head.left() + 36.0, head.top() + 15.0),
-        Align2::LEFT_TOP,
+    let title = child
+        .painter()
+        .layout_no_wrap("TABLERO".to_owned(), bold(10.0), TEXT_SOFT);
+    let desc = child.painter().layout_no_wrap(
         format!(
             "Etapa {} · {units} unidades",
             stage_phrase(app.stage.as_str())
@@ -1751,8 +1748,27 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
         bold(8.5),
         alpha(GOLD, 210),
     );
+    let title_h = title.size().y;
+    let line_gap = 2.0;
+    let block_h = title_h + line_gap + desc.size().y;
+    let block_top = head.center().y - block_h * 0.5;
+    // The icon is as tall as the two text lines together.
+    let icon_rect = Rect::from_min_size(
+        Pos2::new(head.left(), block_top),
+        Vec2::new(block_h, block_h),
+    );
+    panel_icon(&child.painter(), icon_rect, "board");
+    let text_x = head.left() + block_h + 8.0;
+    child
+        .painter()
+        .galley(Pos2::new(text_x, block_top), title, TEXT_SOFT);
+    child.painter().galley(
+        Pos2::new(text_x, block_top + title_h + line_gap),
+        desc,
+        alpha(GOLD, 210),
+    );
 
-    let stage_w = (content_w - 194.0 - 128.0 - 20.0).clamp(150.0, 216.0);
+    let stage_w = (content_w - 194.0 - 92.0 - 20.0).clamp(150.0, 216.0);
     let stage_rect = Rect::from_min_size(
         Pos2::new(head.left() + 194.0, head.top() + 4.0),
         Vec2::new(stage_w, 28.0),
@@ -1760,46 +1776,17 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
     stage_control(app, &child, stage_rect);
 
     let meter_rect = Rect::from_min_size(
-        Pos2::new(head.right() - 128.0, head.top() + 4.0),
+        Pos2::new(head.right() - 92.0, head.top() + 4.0),
         Vec2::new(92.0, 28.0),
     );
     unit_meter(&child, meter_rect, units);
-
-    let more_rect = Rect::from_min_size(
-        Pos2::new(head.right() - 28.0, head.top() + 4.0),
-        Vec2::splat(28.0),
-    );
-    let more = child.interact(more_rect, child.id().with("board_more"), Sense::click());
-    let hovered = more.hovered();
-    child.painter().rect_filled(
-        more_rect,
-        CornerRadius::same(8),
-        if hovered {
-            CARD_ACTIVE
-        } else {
-            Color32::from_rgb(22, 26, 33)
-        },
-    );
-    child.painter().rect_stroke(
-        more_rect,
-        CornerRadius::same(8),
-        Stroke::new(1.0, if hovered { alpha(GOLD, 90) } else { BORDER }),
-        StrokeKind::Inside,
-    );
-    child.painter().text(
-        more_rect.center(),
-        Align2::CENTER_CENTER,
-        "···",
-        FontId::proportional(11.0),
-        if hovered { GOLD_BRIGHT } else { MUTED },
-    );
-    board_more_menu(app, &more);
 
     child.add_space(8.0);
 
     // Board area ------------------------------------------------------
     let grid = crate::hex::HexGrid::new(content_w, 6.0, 0.88, cell);
-    let area_h = grid.height() + 22.0;
+    let pad = 28.0;
+    let area_h = grid.height() + pad * 2.0;
     let (area, _) = child.allocate_exact_size(Vec2::new(content_w, area_h), Sense::hover());
     let painter = child.painter();
     painter.rect_filled(area, CornerRadius::same(14), SUNKEN);
@@ -1809,10 +1796,11 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
         Stroke::new(1.0, BORDER_SOFT),
         StrokeKind::Inside,
     );
-    painter.circle_filled(
-        area.center() + Vec2::new(0.0, -6.0),
-        (area.width() * 0.27).min(220.0),
-        Color32::from_rgba_unmultiplied(214, 179, 106, 10),
+    radial_glow(
+        &painter.with_clip_rect(area),
+        area.center() + Vec2::new(0.0, -10.0),
+        (area.width() * 0.34).min(area.height() * 0.55),
+        alpha(GOLD, 26),
     );
     let mark_size = (area.height() * 0.92).min(area.width() * 0.42);
     let watermark = Rect::from_center_size(area.center(), Vec2::splat(mark_size));
@@ -1823,21 +1811,7 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
     );
 
     let mut grid = grid;
-    grid.place(area.center().x, area.top() + 18.0);
-    painter.text(
-        Pos2::new(grid.x0, area.top() + 4.0),
-        Align2::LEFT_TOP,
-        "FRENTE",
-        FontId::proportional(9.0),
-        MUTED_2,
-    );
-    painter.text(
-        Pos2::new(grid.x0 + grid.width(), area.top() + 4.0),
-        Align2::RIGHT_TOP,
-        "7 × 4",
-        FontId::proportional(9.0),
-        MUTED_2,
-    );
+    grid.place(area.center().x, area.top() + pad);
 
     // Corner marks.
     let corners = [
@@ -1859,7 +1833,7 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
 
     board_area(app, &child, &grid);
 
-    child.add_space(8.0);
+    child.add_space(10.0);
     let items = app
         .stage_ref()
         .board
@@ -1867,21 +1841,41 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
         .flatten()
         .filter(|unit| !unit.items.is_empty())
         .count();
-    let (foot, _) = child.allocate_exact_size(Vec2::new(content_w, 16.0), Sense::hover());
+    let (foot, _) = child.allocate_exact_size(Vec2::new(content_w, 18.0), Sense::hover());
     child.painter().text(
-        Pos2::new(foot.left(), foot.top()),
-        Align2::LEFT_TOP,
+        Pos2::new(foot.left(), foot.center().y),
+        Align2::LEFT_CENTER,
         format!("{units} unidades · {items} con items"),
         FontId::proportional(9.5),
         MUTED,
     );
     child.painter().text(
-        Pos2::new(foot.right(), foot.top() + 1.0),
-        Align2::RIGHT_TOP,
+        Pos2::new(foot.right(), foot.center().y),
+        Align2::RIGHT_CENTER,
         "Arrastra para mover · clic derecho quita",
         FontId::proportional(9.0),
         MUTED_2,
     );
+}
+
+fn radial_glow(painter: &egui::Painter, center: Pos2, radius: f32, inner: Color32) {
+    if radius <= 0.0 {
+        return;
+    }
+    let segments = 64;
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(center, inner);
+    for i in 0..=segments {
+        let angle = i as f32 / segments as f32 * std::f32::consts::TAU;
+        mesh.colored_vertex(
+            center + Vec2::angled(angle) * radius,
+            Color32::TRANSPARENT.into(),
+        );
+    }
+    for i in 1..=segments {
+        mesh.add_triangle(0, i as u32, i as u32 + 1);
+    }
+    painter.add(egui::Shape::mesh(mesh));
 }
 
 fn stage_phrase(id: &str) -> &'static str {
@@ -1959,47 +1953,6 @@ fn unit_meter(ui: &Ui, rect: Rect, units: usize) {
         bold(9.5),
         if units > 10 { RED } else { TEXT_SOFT },
     );
-}
-
-fn board_more_menu(app: &mut Shared, response: &Response) {
-    egui::Popup::menu(response).show(|ui| {
-        ui.set_min_width(210.0);
-        let others: Vec<StageId> = StageId::all()
-            .into_iter()
-            .filter(|s| *s != app.stage)
-            .collect();
-        ui.label(
-            RichText::new("Copiar tablero desde")
-                .size(9.0)
-                .color(MUTED_2),
-        );
-        for stage in others {
-            if ui
-                .button(format!("Desde {}", stage_short(stage.as_str())))
-                .clicked()
-            {
-                app.copy_stage(stage);
-                ui.close();
-            }
-        }
-        if ui.button("Limpiar etapa").clicked() {
-            app.clear_stage();
-            ui.close();
-        }
-        if ui.button("Duplicar composición").clicked() {
-            app.duplicate_comp();
-            ui.close();
-        }
-        if ui.button("Eliminar composición").clicked() {
-            app.delete_comp();
-            ui.close();
-        }
-        ui.separator();
-        if ui.button("Ajustes del overlay").clicked() {
-            app.overlay_settings = !app.overlay_settings;
-            ui.close();
-        }
-    });
 }
 
 fn board_area(app: &mut Shared, ui: &Ui, grid: &crate::hex::HexGrid) {

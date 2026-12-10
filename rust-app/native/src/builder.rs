@@ -20,6 +20,12 @@ pub fn draw(app: &mut Shared, ui: &mut egui::Ui) {
         right_panel(app, ui);
     }
     central_panel(app, ui);
+    if app.sidebar_open {
+        app.sidebar_search_open = false;
+    }
+    if app.sidebar_search_open {
+        sidebar_search_modal(app, &ctx);
+    }
     drag_ghost(app, &ctx);
     if ctx.input(|i| i.pointer.any_released()) {
         app.finish_drag();
@@ -381,11 +387,14 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
             } else {
                 let (rect, _) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 16.0), Sense::hover());
+                let pill = Rect::from_center_size(rect.center(), Vec2::new(22.0, 14.0));
+                ui.painter()
+                    .rect_filled(pill, CornerRadius::same(7), alpha(GOLD, 22));
                 ui.painter().text(
-                    rect.center(),
+                    pill.center(),
                     Align2::CENTER_CENTER,
                     format!("{}", app.state.comps.len()),
-                    bold(9.0),
+                    bold(8.5),
                     GOLD,
                 );
                 ui.add_space(10.0);
@@ -409,9 +418,9 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
                     if hovered { GOLD_BRIGHT } else { MUTED },
                 );
                 if response.clicked() {
-                    app.set_sidebar_open(true);
+                    app.sidebar_search_open = true;
                 }
-                response.on_hover_text("Abrir y buscar composiciones");
+                response.on_hover_text("Buscar composiciones");
             }
 
             ui.add_space(12.0);
@@ -506,75 +515,217 @@ fn left_panel(app: &mut Shared, ui: &mut Ui) {
         });
 }
 
+fn sidebar_search_modal(app: &mut Shared, ctx: &egui::Context) {
+    let frame = Frame::new()
+        .fill(PANEL_2)
+        .stroke(Stroke::new(1.0, alpha(GOLD, 70)))
+        .corner_radius(CornerRadius::same(16))
+        .inner_margin(Margin::symmetric(18, 16));
+
+    let modal = egui::Modal::new(egui::Id::new("sidebar_search_modal"))
+        .backdrop_color(Color32::from_black_alpha(140))
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(440.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Buscar composición")
+                        .font(bold(12.0))
+                        .color(TEXT),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let close = ui.add(
+                        egui::Button::new(RichText::new("×").size(13.0).color(MUTED))
+                            .fill(Color32::TRANSPARENT)
+                            .stroke(Stroke::NONE)
+                            .min_size(Vec2::splat(22.0)),
+                    );
+                    if close.clicked() {
+                        ui.close();
+                    }
+                });
+            });
+            ui.add_space(10.0);
+
+            let edit = ui.add(
+                egui::TextEdit::singleline(&mut app.lib_search)
+                    .font(FontId::proportional(11.0))
+                    .hint_text("Nombre o nota de la composición…")
+                    .desired_width(f32::INFINITY),
+            );
+            edit.request_focus();
+            ui.add_space(10.0);
+
+            let query = app.lib_search.trim().to_lowercase();
+            let indices: Vec<usize> = app
+                .state
+                .comps
+                .iter()
+                .enumerate()
+                .filter(|(_, comp)| {
+                    query.is_empty()
+                        || comp.name.to_lowercase().contains(&query)
+                        || comp.notes.to_lowercase().contains(&query)
+                })
+                .map(|(index, _)| index)
+                .collect();
+
+            let mut chosen = None;
+            egui::ScrollArea::vertical()
+                .id_salt("sidebar_search_results")
+                .max_height(300.0)
+                .auto_shrink([false, false])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    if indices.is_empty() {
+                        ui.add_space(12.0);
+                        ui.label(RichText::new("Sin resultados").size(10.5).color(MUTED));
+                    }
+                    for index in indices {
+                        let comp = &app.state.comps[index];
+                        let items = comp
+                            .stages
+                            .get(app.stage)
+                            .board
+                            .iter()
+                            .flatten()
+                            .filter(|unit| !unit.items.is_empty())
+                            .count();
+                        let active = index == app.active;
+                        let (row, response) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), 46.0),
+                            Sense::click(),
+                        );
+                        let hovered = response.hovered();
+                        let painter = ui.painter();
+                        painter.rect_filled(
+                            row,
+                            CornerRadius::same(10),
+                            if active {
+                                CARD_ACTIVE
+                            } else if hovered {
+                                PANEL_3
+                            } else {
+                                Color32::from_rgb(16, 20, 27)
+                            },
+                        );
+                        painter.rect_stroke(
+                            row,
+                            CornerRadius::same(10),
+                            Stroke::new(
+                                1.0,
+                                if active {
+                                    alpha(GOLD, 90)
+                                } else if hovered {
+                                    alpha(GOLD, 60)
+                                } else {
+                                    BORDER_SOFT
+                                },
+                            ),
+                            StrokeKind::Inside,
+                        );
+                        painter.text(
+                            Pos2::new(row.left() + 12.0, row.top() + 8.0),
+                            Align2::LEFT_TOP,
+                            clip_text(&comp.name, 36),
+                            bold(12.0),
+                            if active { TEXT } else { TEXT_SOFT },
+                        );
+                        painter.text(
+                            Pos2::new(row.left() + 12.0, row.bottom() - 9.0),
+                            Align2::LEFT_BOTTOM,
+                            if active { "En uso" } else { "Guardada" },
+                            FontId::proportional(9.0),
+                            if active { GOLD } else { GREEN },
+                        );
+                        painter.text(
+                            Pos2::new(row.right() - 12.0, row.center().y),
+                            Align2::RIGHT_CENTER,
+                            format!("{items} con ítems"),
+                            FontId::proportional(9.5),
+                            MUTED_2,
+                        );
+                        if response.clicked() {
+                            chosen = Some(index);
+                        }
+                        ui.add_space(6.0);
+                    }
+                });
+
+            if let Some(index) = chosen {
+                app.select_comp(index);
+                app.lib_search.clear();
+                app.sidebar_search_open = false;
+                ui.close();
+            }
+        });
+
+    if modal.should_close() {
+        app.sidebar_search_open = false;
+    }
+}
+
 fn brand_row(app: &mut Shared, ui: &mut Ui, open: bool) {
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(width, if open { 48.0 } else { 96.0 }),
-        Sense::hover(),
-    );
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 48.0), Sense::hover());
     let painter = ui.painter();
 
-    // The wordmark is taken pixel-for-pixel from the Penpot board.
-    if let Some(texture) = app.assets.ui_image(ui.ctx(), "brand") {
-        painter.image(
-            texture.id(),
-            Rect::from_min_size(
-                Pos2::new(rect.left(), rect.top() + 6.0),
-                Vec2::new(174.0, 44.0),
-            ),
-            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::WHITE,
-        );
-    }
-
     if open {
-        // Gold tab attached to the sidebar edge.
-        let tab = Rect::from_min_size(Pos2::new(rect.right() - 16.0, 0.0), Vec2::new(24.0, 24.0));
-        let response = ui.interact(tab, ui.id().with("sidebar_collapse"), Sense::click());
+        // The wordmark is taken pixel-for-pixel from the Penpot board.
+        if let Some(texture) = app.assets.ui_image(ui.ctx(), "brand") {
+            painter.image(
+                texture.id(),
+                Rect::from_min_size(
+                    Pos2::new(rect.left(), rect.top() + 6.0),
+                    Vec2::new(174.0, 44.0),
+                ),
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+
+        // The collapse control is centered with the brand and uses the
+        // same 32x32 footprint as the mark.
+        let button = Rect::from_min_size(
+            Pos2::new(rect.right() - 32.0, rect.top() + 8.0),
+            Vec2::splat(32.0),
+        );
+        let response = ui.interact(button, ui.id().with("sidebar_collapse"), Sense::click());
         let hovered = response.hovered();
-        ui.painter().rect_filled(
-            tab,
-            CornerRadius {
-                nw: 0,
-                sw: 8,
-                ne: 0,
-                se: 0,
-            },
+        painter.rect_filled(
+            button,
+            CornerRadius::same(8),
             if hovered { GOLD_BRIGHT } else { GOLD },
         );
-        chevron(ui.painter(), tab.center(), GOLD_DEEP, true);
+        chevron(painter, button.center(), GOLD_DEEP, true);
         if response.clicked() {
             app.set_sidebar_open(false);
         }
         response.on_hover_text("Colapsar sidebar");
     } else {
-        let button = Rect::from_min_size(
-            Pos2::new(rect.left() + 4.0, rect.top() + 52.0),
+        // Only the mark remains in the collapsed header; it is also the
+        // control that opens the sidebar again.
+        let logo = Rect::from_min_size(
+            Pos2::new(rect.left() + 4.0, rect.top() + 8.0),
             Vec2::splat(32.0),
         );
-        let response = ui.interact(button, ui.id().with("sidebar_expand"), Sense::click());
-        let hovered = response.hovered();
-        ui.painter().rect_filled(
-            button,
-            CornerRadius::same(9),
-            if hovered {
-                GOLD_BRIGHT
-            } else {
-                Color32::from_rgb(35, 40, 51)
-            },
-        );
-        ui.painter().rect_stroke(
-            button,
-            CornerRadius::same(9),
-            Stroke::new(1.0, if hovered { GOLD } else { BORDER }),
-            StrokeKind::Inside,
-        );
-        chevron(
-            ui.painter(),
-            button.center(),
-            if hovered { GOLD_DEEP } else { GOLD },
-            false,
-        );
+        if let Some(texture) = app.assets.ui_image(ui.ctx(), "logo") {
+            painter.image(
+                texture.id(),
+                logo,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+        let response = ui.interact(logo, ui.id().with("sidebar_expand"), Sense::click());
+        if response.hovered() {
+            painter.rect_stroke(
+                logo.expand(2.0),
+                CornerRadius::same(8),
+                Stroke::new(1.0, alpha(GOLD, 120)),
+                StrokeKind::Inside,
+            );
+        }
         if response.clicked() {
             app.set_sidebar_open(true);
         }

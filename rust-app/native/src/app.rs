@@ -46,6 +46,7 @@ pub struct Shared {
     pub overlay_settings: bool,
     pub sidebar_open: bool,
     pub right_panel_open: bool,
+    pub sidebar_search_open: bool,
 }
 
 impl Shared {
@@ -92,6 +93,7 @@ impl Shared {
             overlay_settings: false,
             sidebar_open,
             right_panel_open: true,
+            sidebar_search_open: false,
         }
     }
 

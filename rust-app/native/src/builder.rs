@@ -100,19 +100,14 @@ fn background(app: &mut Shared, ctx: &egui::Context) {
     if let Some(texture) = app.assets.ui_image(ctx, "content_bg") {
         let size = texture.size_vec2();
         let ratio = size.y / size.x;
-        // Responsive rule: up to 1280 px of body width the art is bounded by a
-        // max height; above that the same value acts as a min height (the image
-        // keeps its ratio and is cropped on the right when needed).
-        let mut height = body.width() * ratio;
-        if body.width() > 1280.0 {
-            height = height.max(580.0);
-        } else {
-            height = height.min(580.0);
-        }
-        let w = height / ratio;
+        // Below 1280 px of body width the artwork keeps a fixed size and the
+        // body crops it on the right (like an overflowing background). From
+        // 1280 px up it scales with the body, always keeping its ratio.
+        let width = body.width().max(1280.0);
+        let height = width * ratio;
         clipped_body.image(
             texture.id(),
-            Rect::from_min_size(body.min, Vec2::new(w, height)),
+            Rect::from_min_size(body.min, Vec2::new(width, height)),
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
             Color32::from_white_alpha(204),
         );

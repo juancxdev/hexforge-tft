@@ -156,9 +156,10 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Hexforge · TFT Comp Studio")
-            .with_inner_size([1600.0, 1000.0])
-            .with_min_inner_size([1280.0, 800.0])
-            .with_max_inner_size([1600.0, 1000.0])
+            .with_inner_size([1888.0, 993.0])
+            .with_min_inner_size([1024.0, 700.0])
+            .with_max_inner_size([1920.0, 1200.0])
+            .with_maximized(true)
             .with_transparent(true),
         ..Default::default()
     };

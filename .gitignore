@@ -1,4 +1,5 @@
 # Builds
+/target/
 rust-app/**/target/
 
 # Firma local generada por setup-signing.ps1

@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+members = ["rust-app/native"]
+
+# Perfil de la app: build release optimizada con LTO ligero.
+[profile.release]
+opt-level = 2
+lto = "thin"

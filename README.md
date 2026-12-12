@@ -51,20 +51,21 @@ iniciar-nativo.bat
 
 Compila en **release**, prepara la firma local y abre la app.
 
-También desde una terminal:
+También desde una terminal, en la raíz del proyecto:
 
 ```powershell
 # release (lo que usa el .bat)
-cargo run --release --manifest-path rust-app\native\Cargo.toml
+cargo build --release
 
 # desarrollo, con consola de depuración
-cargo run --manifest-path rust-app\native\Cargo.toml
+cargo run
 ```
 
-O ejecutando el binario ya compilado:
+El proyecto es un *workspace* de Cargo: la raíz tiene el `Cargo.toml` del workspace y el crate
+de la app está en `rust-app/native`. El ejecutable queda en:
 
 ```
-rust-app\native\target\release\hexforge-native.exe
+target\release\hexforge-native.exe
 ```
 
 La primera compilación tarda unos minutos; después se reutiliza la caché. No hace falta fijar
@@ -99,6 +100,8 @@ se regeneran solos.
 ```
 hexforge/
 ├── iniciar-nativo.bat          # compila en release y abre la app
+├── Cargo.toml                  # workspace de Cargo (perfil release)
+├── Cargo.lock
 ├── rust-app/
 │   ├── native/                 # app Rust + egui (todo el código de la app)
 │   │   ├── src/

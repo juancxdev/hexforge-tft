@@ -1,6 +1,6 @@
 use crate::assets::Assets;
 use crate::data::Data;
-use crate::model::{self, Comp, Stage, StageId, State, Unit};
+use crate::model::{self, Comp, CompLevel, LevelVariant, State, Unit, VariantSwap};
 use std::collections::HashSet;
 use std::time::Instant;
 
@@ -27,7 +27,9 @@ pub struct Shared {
     pub data: &'static Data,
     pub state: State,
     pub active: usize,
-    pub stage: StageId,
+    pub level_index: usize,
+    /// Variant previewed on the active level (None = primary board).
+    pub preview_variant: Option<usize>,
     pub overlay_open: bool,
     pub selected: Option<usize>,
     pub picker_mode: PickerMode,
@@ -61,124 +63,11 @@ pub struct Shared {
     pub code_dialog_open: bool,
     pub code_input: String,
     pub code_focus: bool,
-    /// Meta templates browser (guiadeparche).
-    pub templates_open: bool,
-    pub template_search: String,
-    /// Comp guide modal for the active composition.
-    pub guide_open: bool,
-}
-
-fn template_unit(data: &Data, champion: &str, star: u8, items: &[String]) -> Option<Unit> {
-    if data.champion(champion).is_none() {
-        return None;
-    }
-    let items: Vec<String> = items
-        .iter()
-        .filter(|slug| data.item(slug).is_some())
-        .cloned()
-        .collect();
-    Some(Unit {
-        champion_slug: champion.to_string(),
-        star: star.clamp(1, 3),
-        items,
-        note: String::new(),
-    })
-}
-
-fn fill_sequential(board: &mut [Option<Unit>], units: &[crate::data::TemplateUnit], data: &Data) {
-    let mut cursor = 0usize;
-    for entry in units {
-        let Some(unit) = template_unit(data, &entry.champion, entry.star, &entry.items) else {
-            continue;
-        };
-        while cursor < board.len() && board[cursor].is_some() {
-            cursor += 1;
-        }
-        if cursor >= board.len() {
-            break;
-        }
-        board[cursor] = Some(unit);
-        cursor += 1;
-    }
-}
-
-fn fill_placed(board: &mut [Option<Unit>], cells: &[crate::data::TemplateCell], data: &Data) {
-    for cell in cells {
-        let Some(unit) = template_unit(data, &cell.champion, cell.star, &cell.items) else {
-            continue;
-        };
-        let row = (cell.row.saturating_sub(1) as usize).min(model::BOARD_ROWS - 1);
-        let col = (cell.col.saturating_sub(1) as usize).min(model::BOARD_COLS - 1);
-        let mut index = row * model::BOARD_COLS + col;
-        if board[index].is_some() {
-            match board.iter().position(|slot| slot.is_none()) {
-                Some(free) => index = free,
-                None => continue,
-            }
-        }
-        board[index] = Some(unit);
-    }
+    /// Level chooser dialog.
+    pub add_level_open: bool,
 }
 
 impl Shared {
-    /// Creates a composition from a bundled meta template: boards for the
-    /// three phases, level labels and the full guide (items, augments, etc.).
-    pub fn new_comp_from_template(&mut self, template: &crate::data::CompTemplate) {
-        self.cancel_rename();
-        let mut comp = Comp::new(&template.name);
-        comp.guide = Some(template.clone());
-
-        let mut order: Vec<usize> = (0..template.levels.len()).collect();
-        order.sort_by_key(|&i| {
-            let level = &template.levels[i];
-            (
-                level.level.unwrap_or(0),
-                level.stage.unwrap_or(0),
-                level.round.unwrap_or(0),
-            )
-        });
-        let levels: Vec<&crate::data::TemplateLevel> =
-            order.iter().map(|&i| &template.levels[i]).collect();
-        let round_label = |level: &crate::data::TemplateLevel| -> Option<String> {
-            match (level.stage, level.round) {
-                (Some(stage), Some(round)) => Some(format!("{stage}-{round}")),
-                _ => None,
-            }
-        };
-
-        if let Some(first) = levels.first() {
-            fill_sequential(&mut comp.stages.early.board, &first.units, self.data);
-            comp.stages.early.level = first.level;
-            comp.stages.early.round = round_label(first);
-        }
-        if levels.len() >= 2 {
-            let middle = levels[levels.len() / 2];
-            fill_sequential(&mut comp.stages.mid.board, &middle.units, self.data);
-            comp.stages.mid.level = middle.level;
-            comp.stages.mid.round = round_label(middle);
-        }
-        if let Some(board) = template.boards.first() {
-            fill_placed(&mut comp.stages.late.board, &board.cells, self.data);
-        }
-        if comp.stages.late.filled() == 0 {
-            if let Some(last) = levels.last() {
-                fill_sequential(&mut comp.stages.late.board, &last.units, self.data);
-                comp.stages.late.level = last.level;
-                comp.stages.late.round = round_label(last);
-            }
-        }
-
-        self.state.comps.push(comp);
-        self.active = self.state.comps.len() - 1;
-        self.stage = StageId::Early;
-        self.selected = None;
-        self.drag = None;
-        self.renaming = false;
-        self.guide_open = false;
-        self.mark_dirty();
-        self.toast(format!("Plantilla aplicada: {}", template.name), false);
-    }
-
     pub fn new() -> Self {
         let data = Data::get();
         let state = model::load_or_seed(data);
@@ -190,17 +79,13 @@ impl Shared {
             .unwrap_or(0)
             .min(state.comps.len().saturating_sub(1));
         let sidebar_open = state.settings.sidebar_open;
-        let stage = match state.comps.get(active) {
-            Some(comp) if comp.stages.late.filled() > 0 => StageId::Late,
-            Some(comp) if comp.stages.mid.filled() > 0 => StageId::Mid,
-            _ => StageId::Early,
-        };
         Self {
             data,
             saved: state.clone(),
             state,
             active,
-            stage,
+            level_index: 0,
+            preview_variant: None,
             overlay_open: std::env::var_os("HEXFORGE_SHOW_OVERLAY").is_some(),
             selected: None,
             picker_mode: PickerMode::Champions,
@@ -228,9 +113,7 @@ impl Shared {
             code_dialog_open: false,
             code_input: String::new(),
             code_focus: false,
-            templates_open: false,
-            template_search: String::new(),
-            guide_open: false,
+            add_level_open: false,
         }
     }
 
@@ -253,13 +136,17 @@ impl Shared {
         &mut self.state.comps[active]
     }
 
-    pub fn stage_ref(&self) -> &Stage {
-        self.comp().stages.get(self.stage)
+    pub fn level_ref(&self) -> &CompLevel {
+        let comp = self.comp();
+        let index = self.level_index.min(comp.levels.len().saturating_sub(1));
+        &comp.levels[index]
     }
 
-    pub fn stage_mut(&mut self) -> &mut Stage {
-        let stage = self.stage;
-        self.comp_mut().stages.get_mut(stage)
+    pub fn level_mut(&mut self) -> &mut CompLevel {
+        let active = self.active;
+        let len = self.state.comps[active].levels.len();
+        let index = self.level_index.min(len.saturating_sub(1));
+        &mut self.state.comps[active].levels[index]
     }
 
     pub fn mark_dirty(&mut self) {
@@ -291,42 +178,183 @@ impl Shared {
         });
     }
 
-    pub fn set_stage(&mut self, stage: StageId) {
-        self.stage = stage;
-        self.selected = None;
-        self.inherit_stage_if_empty();
-    }
-
-    /// An untouched, empty stage takes the previous stage's board so the player
-    /// does not have to re-enter the same units when moving to the next phase.
-    fn inherit_stage_if_empty(&mut self) {
-        let Some(comp) = self.state.comps.get(self.active) else {
-            return;
-        };
-        let current = comp.stages.get(self.stage);
-        if current.detached || current.filled() > 0 {
+    pub fn set_level_index(&mut self, index: usize) {
+        let len = self.comp().levels.len();
+        if len == 0 {
             return;
         }
-        let order = StageId::all();
-        let position = order.iter().position(|id| *id == self.stage).unwrap_or(0);
-        let source = order[..position].iter().rev().find_map(|id| {
-            let stage = comp.stages.get(*id);
-            if stage.filled() > 0 {
-                Some((*id, stage.board.clone()))
-            } else {
-                None
-            }
+        let index = index.min(len - 1);
+        if index != self.level_index {
+            self.level_index = index;
+            self.selected = None;
+            self.preview_variant = None;
+        }
+    }
+
+    /// Adds a level (4..10) to the active comp. If it already exists it is
+    /// only selected. The board starts copied from the nearest lower level so
+    /// the player only edits the differences.
+    pub fn add_level(&mut self, level: u8) {
+        let level = level.clamp(model::MIN_LEVEL, model::MAX_LEVEL);
+        self.cancel_rename();
+        self.add_level_open = false;
+        if let Some(index) = self
+            .comp()
+            .levels
+            .iter()
+            .position(|entry| entry.level == level)
+        {
+            self.set_level_index(index);
+            return;
+        }
+        let source = self
+            .comp()
+            .levels
+            .iter()
+            .filter(|entry| entry.level < level)
+            .max_by_key(|entry| entry.level)
+            .map(|entry| entry.board.clone());
+        let mut new_level = CompLevel::new(level);
+        if let Some(board) = source {
+            new_level.board = board;
+        }
+        self.comp_mut().levels.push(new_level);
+        self.comp_mut().levels.sort_by_key(|entry| entry.level);
+        self.level_index = self
+            .comp()
+            .levels
+            .iter()
+            .position(|entry| entry.level == level)
+            .unwrap_or(0);
+        self.selected = None;
+        self.preview_variant = None;
+        self.mark_dirty();
+        self.toast(format!("Nivel {level} añadido"), false);
+    }
+
+    pub fn remove_level(&mut self, index: usize) {
+        if self.comp().levels.len() <= 1 {
+            self.toast("Debe quedar al menos un nivel", true);
+            return;
+        }
+        if index >= self.comp().levels.len() {
+            return;
+        }
+        let number = self.comp().levels[index].level;
+        self.comp_mut().levels.remove(index);
+        let len = self.comp().levels.len();
+        self.level_index = self.level_index.min(len - 1);
+        self.selected = None;
+        self.preview_variant = None;
+        self.mark_dirty();
+        self.toast(format!("Nivel {number} eliminado"), false);
+    }
+
+    fn active_variant_mut(&mut self) -> Option<&mut LevelVariant> {
+        let variant = self.preview_variant?;
+        let active = self.active;
+        let len = self.state.comps[active].levels.len();
+        let level = self.level_index.min(len.saturating_sub(1));
+        self.state.comps[active]
+            .levels
+            .get_mut(level)
+            .and_then(|entry| entry.variants.get_mut(variant))
+    }
+
+    pub fn add_variant(&mut self) {
+        let len = self.comp().levels.len();
+        let level = self.level_index.min(len.saturating_sub(1));
+        let count = self.comp().levels[level].variants.len();
+        self.comp_mut().levels[level].variants.push(LevelVariant {
+            name: format!("Variante {}", count + 1),
+            swaps: Vec::new(),
         });
-        if let Some((from, board)) = source {
-            let target = self.state.comps[self.active].stages.get_mut(self.stage);
-            target.board = board;
-            self.toast(
-                format!(
-                    "Tablero heredado de {}",
-                    crate::theme::stage_short(from.as_str())
-                ),
-                false,
-            );
+        self.preview_variant = Some(count);
+        self.selected = None;
+        self.mark_dirty();
+        self.toast(
+            "Variante añadida: elige una unidad del tablero y luego un campeón del banco para reemplazarla",
+            false,
+        );
+    }
+
+    pub fn remove_variant(&mut self, index: usize) {
+        let len = self.comp().levels.len();
+        let level = self.level_index.min(len.saturating_sub(1));
+        let variants = &mut self.comp_mut().levels[level].variants;
+        if index >= variants.len() {
+            return;
+        }
+        variants.remove(index);
+        self.preview_variant = match self.preview_variant {
+            Some(current) if current == index => None,
+            Some(current) if current > index => Some(current - 1),
+            other => other,
+        };
+        self.mark_dirty();
+        self.toast("Variante eliminada", false);
+    }
+
+    /// Replacement champion for `champion_slug` in the previewed variant.
+    pub fn variant_swap_for(&self, champion_slug: &str) -> Option<String> {
+        let variant = self.preview_variant?;
+        self.level_ref()
+            .variants
+            .get(variant)?
+            .swaps
+            .iter()
+            .find(|swap| swap.from == champion_slug)
+            .map(|swap| swap.to.clone())
+    }
+
+    pub fn set_variant_swap(&mut self, from_slug: &str, to_slug: &str) {
+        if from_slug == to_slug || self.data.champion(to_slug).is_none() {
+            return;
+        }
+        let Some(swap) = self
+            .active_variant_mut()
+            .map(|variant| {
+                if let Some(existing) = variant.swaps.iter_mut().find(|s| s.from == from_slug) {
+                    if existing.to == to_slug {
+                        return false;
+                    }
+                    existing.to = to_slug.to_string();
+                } else {
+                    variant.swaps.push(VariantSwap {
+                        from: from_slug.to_string(),
+                        to: to_slug.to_string(),
+                    });
+                }
+                true
+            })
+        else {
+            return;
+        };
+        if !swap {
+            return;
+        }
+        self.mark_dirty();
+        let from_name = self
+            .data
+            .champion(from_slug)
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        let to_name = self
+            .data
+            .champion(to_slug)
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        self.toast(format!("Variante: {from_name} → {to_name}"), false);
+    }
+
+    pub fn remove_variant_swap(&mut self, from_slug: &str) {
+        let Some(variant) = self.active_variant_mut() else {
+            return;
+        };
+        let before = variant.swaps.len();
+        variant.swaps.retain(|swap| swap.from != from_slug);
+        if variant.swaps.len() != before {
+            self.mark_dirty();
         }
     }
 
@@ -345,20 +373,15 @@ impl Shared {
             return;
         }
         self.cancel_rename();
-        self.guide_open = false;
         self.active = index;
         self.selected = None;
         self.drag = None;
         self.expanded_trait = None;
-        let comp = &self.state.comps[index];
-        self.stage = if comp.stages.late.filled() > 0 {
-            StageId::Late
-        } else if comp.stages.mid.filled() > 0 {
-            StageId::Mid
-        } else {
-            StageId::Early
-        };
-        self.state.settings.last_comp_id = Some(comp.id.clone());
+        self.preview_variant = None;
+        self.add_level_open = false;
+        self.level_index = 0;
+        let comp_id = self.state.comps[index].id.clone();
+        self.state.settings.last_comp_id = Some(comp_id);
     }
 
     pub fn new_comp(&mut self) {
@@ -366,7 +389,8 @@ impl Shared {
         let comp = Comp::new("Nueva composición");
         self.state.comps.push(comp);
         self.active = self.state.comps.len() - 1;
-        self.stage = StageId::Early;
+        self.level_index = 0;
+        self.preview_variant = None;
         self.selected = None;
         self.mark_dirty();
         self.toast("Composición creada", false);
@@ -384,6 +408,8 @@ impl Shared {
         copy.updated_at = copy.created_at.clone();
         self.state.comps.push(copy);
         self.active = self.state.comps.len() - 1;
+        self.level_index = 0;
+        self.preview_variant = None;
         self.selected = None;
         self.mark_dirty();
         self.toast("Composición duplicada", false);
@@ -398,7 +424,8 @@ impl Shared {
             self.state.comps.clear();
             self.state.settings.last_comp_id = None;
             self.active = 0;
-            self.stage = StageId::Early;
+            self.level_index = 0;
+            self.preview_variant = None;
             self.selected = None;
             self.drag = None;
             self.expanded_trait = None;
@@ -422,6 +449,9 @@ impl Shared {
         self.active = self.active.min(self.state.comps.len() - 1);
         self.dirty_ids.remove(&removed);
         self.selected = None;
+        self.preview_variant = None;
+        let len = self.comp().levels.len();
+        self.level_index = self.level_index.min(len.saturating_sub(1));
 
         // If the composition was already persisted, drop it from disk right
         // away so it does not come back on restart. Unsaved ones only exist in
@@ -442,15 +472,31 @@ impl Shared {
         let Some(champ) = self.data.champion(slug) else {
             return;
         };
+        // While a variant is previewed, clicking a bank champion with a board
+        // unit selected records a replacement for that variant.
+        if self.preview_variant.is_some() {
+            if let Some(index) = cell {
+                if let Some(unit) = self
+                    .level_ref()
+                    .board
+                    .get(index)
+                    .and_then(|slot| slot.as_ref())
+                {
+                    let from = unit.champion_slug.clone();
+                    self.set_variant_swap(&from, slug);
+                    return;
+                }
+            }
+        }
         let selected_empty = cell.filter(|index| {
-            self.stage_ref()
+            self.level_ref()
                 .board
                 .get(*index)
                 .map(|slot| slot.is_none())
                 .unwrap_or(false)
         });
         let target = selected_empty
-            .or_else(|| self.stage_ref().first_empty())
+            .or_else(|| self.level_ref().first_empty())
             .or(cell);
         let Some(index) = target else {
             self.toast("El tablero está lleno", true);
@@ -460,7 +506,7 @@ impl Shared {
             return;
         }
         let unit = Unit::new(slug, 2, &[]);
-        self.stage_mut().board[index] = Some(unit);
+        self.level_mut().board[index] = Some(unit);
         self.selected = Some(index);
         self.mark_dirty();
         self.toast(format!("{} añadido", champ.name), false);
@@ -476,7 +522,7 @@ impl Shared {
             return;
         };
         let (count, duplicated) = match self
-            .stage_ref()
+            .level_ref()
             .board
             .get(index)
             .and_then(|slot| slot.as_ref())
@@ -499,7 +545,7 @@ impl Shared {
             return;
         }
         let Some(unit) = self
-            .stage_mut()
+            .level_mut()
             .board
             .get_mut(index)
             .and_then(|slot| slot.as_mut())
@@ -515,7 +561,7 @@ impl Shared {
     pub fn remove_item(&mut self, index: usize, slot: usize) {
         let mut removed = false;
         if let Some(unit) = self
-            .stage_mut()
+            .level_mut()
             .board
             .get_mut(index)
             .and_then(|slot| slot.as_mut())
@@ -532,16 +578,12 @@ impl Shared {
 
     pub fn remove_unit(&mut self, index: usize) {
         let mut removed = false;
-        if let Some(slot) = self.stage_mut().board.get_mut(index) {
+        if let Some(slot) = self.level_mut().board.get_mut(index) {
             removed = slot.take().is_some();
         }
         if removed {
             if self.selected == Some(index) {
                 self.selected = None;
-            }
-            // Removing the last unit means the stage was emptied on purpose.
-            if self.stage_ref().filled() == 0 {
-                self.stage_mut().detached = true;
             }
             self.mark_dirty();
         }
@@ -553,7 +595,7 @@ impl Shared {
         };
         let mut changed = false;
         if let Some(unit) = self
-            .stage_mut()
+            .level_mut()
             .board
             .get_mut(index)
             .and_then(|slot| slot.as_mut())
@@ -567,41 +609,20 @@ impl Shared {
     }
 
     #[allow(dead_code)]
-
-    pub fn copy_stage(&mut self, from: StageId) {
-        if from == self.stage {
-            return;
+    pub fn clear_level(&mut self) {
+        let level = self.level_mut();
+        level.board = model::empty_board();
+        for variant in &mut level.variants {
+            variant.swaps.clear();
         }
-        let source = self.comp().stages.get(from).board.clone();
-        let stage = self.stage;
-        let target = self.comp_mut().stages.get_mut(stage);
-        target.board = source;
         self.selected = None;
         self.mark_dirty();
-        self.toast(
-            format!(
-                "Tablero copiado desde {}",
-                crate::theme::stage_short(from.as_str())
-            ),
-            false,
-        );
-    }
-
-    #[allow(dead_code)]
-
-    pub fn clear_stage(&mut self) {
-        let stage = self.stage;
-        let st = self.comp_mut().stages.get_mut(stage);
-        st.board = model::empty_board();
-        st.detached = true;
-        self.selected = None;
-        self.mark_dirty();
-        self.toast("Etapa limpiada", false);
+        self.toast("Nivel limpiado", false);
     }
 
     /// Imports a TFT team planner code (e.g. `0240e...TFTSet19`).
     /// `as_new_comp` creates a composition with the decoded champions; otherwise
-    /// the missing champions are placed on the current stage.
+    /// the missing champions are placed on the current level.
     pub fn import_team_code(&mut self, raw: &str, as_new_comp: bool) -> Result<String, String> {
         let champions = self.data.decode_team_code(raw)?;
         let slugs: Vec<String> = champions.iter().map(|c| c.slug.clone()).collect();
@@ -613,11 +634,12 @@ impl Shared {
                 .unwrap_or_else(|| "equipo".to_string());
             let mut comp = Comp::new(&format!("Equipo {carry}"));
             for (index, slug) in slugs.iter().enumerate().take(model::BOARD_SIZE) {
-                comp.stages.early.board[index] = Some(Unit::new(slug, 2, &[]));
+                comp.levels[0].board[index] = Some(Unit::new(slug, 2, &[]));
             }
             self.state.comps.push(comp);
             self.active = self.state.comps.len() - 1;
-            self.stage = StageId::Early;
+            self.level_index = 0;
+            self.preview_variant = None;
             self.selected = None;
             self.drag = None;
             self.renaming = false;
@@ -629,7 +651,7 @@ impl Shared {
         }
         let mut added = 0usize;
         let mut board_full = false;
-        let board = &mut self.stage_mut().board;
+        let board = &mut self.level_mut().board;
         let existing: Vec<String> = board
             .iter()
             .flatten()
@@ -651,19 +673,18 @@ impl Shared {
             return Err(if board_full {
                 "El tablero está lleno".to_string()
             } else {
-                "Esos campeones ya están en la etapa".to_string()
+                "Esos campeones ya están en el nivel".to_string()
             });
         }
-        self.stage_mut().detached = true;
         self.mark_dirty();
-        Ok(format!("{added} campeones añadidos a la etapa"))
+        Ok(format!("{added} campeones añadidos al nivel"))
     }
 
     pub fn move_or_swap(&mut self, from: usize, to: usize) {
         if from == to || from >= model::BOARD_SIZE || to >= model::BOARD_SIZE {
             return;
         }
-        let board = &mut self.stage_mut().board;
+        let board = &mut self.level_mut().board;
         let unit = board[from].take();
         let target = board[to].take();
         board[to] = unit;
@@ -689,13 +710,17 @@ impl Shared {
         self.drag = None;
     }
 
-    pub fn overlay_stage(&self) -> StageId {
-        self.state.overlay_stage(&self.comp().id)
+    pub fn overlay_level_index(&self) -> usize {
+        self.state.overlay_level_index(self.comp())
     }
 
-    pub fn set_overlay_stage(&mut self, stage: StageId) {
+    pub fn set_overlay_level_index(&mut self, index: usize) {
+        let Some(entry) = self.comp().levels.get(index) else {
+            return;
+        };
+        let level = entry.level;
         let comp_id = self.comp().id.clone();
-        self.state.set_overlay_stage(&comp_id, stage);
+        self.state.set_overlay_level(&comp_id, level);
         self.mark_dirty();
     }
 }

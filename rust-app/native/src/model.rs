@@ -42,41 +42,70 @@ impl Unit {
     }
 }
 
+pub const MIN_LEVEL: u8 = 4;
+pub const MAX_LEVEL: u8 = 10;
+pub const STATE_VERSION: u32 = 2;
+
+/// Replacement of one champion by another inside a level variant.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VariantSwap {
+    pub from: String,
+    pub to: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Stage {
+pub struct LevelVariant {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub swaps: Vec<VariantSwap>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CompLevel {
+    #[serde(default = "default_level")]
+    pub level: u8,
+    /// Stage where this level should be reached (e.g. "2-1").
+    #[serde(default)]
+    pub level_up: String,
     #[serde(default = "empty_board")]
     pub board: Vec<Option<Unit>>,
     #[serde(default)]
     pub notes: String,
-    /// True when the player cleared this stage on purpose: an empty stage
-    /// is then left empty instead of inheriting the previous stage's board.
     #[serde(default)]
-    pub detached: bool,
-    /// Target level for this phase (e.g. 8 for "Nv 8").
-    #[serde(default)]
-    pub level: Option<u8>,
-    /// Target round label for this phase (e.g. "3-5").
-    #[serde(default)]
-    pub round: Option<String>,
+    pub variants: Vec<LevelVariant>,
 }
 
-impl Default for Stage {
-    fn default() -> Self {
-        Self {
-            board: empty_board(),
-            notes: String::new(),
-            detached: false,
-            level: None,
-            round: None,
-        }
+fn default_level() -> u8 {
+    MIN_LEVEL
+}
+
+/// Typical stage at which each level is reached; used as the default value.
+pub fn default_level_up(level: u8) -> &'static str {
+    match level {
+        4 => "2-1",
+        5 => "2-5",
+        6 => "3-2",
+        7 => "3-5",
+        8 => "4-2",
+        9 => "5-1",
+        10 => "6-1",
+        _ => "",
     }
 }
 
-pub fn empty_board() -> Vec<Option<Unit>> {
-    vec![None; BOARD_SIZE]
-}
+impl CompLevel {
+    pub fn new(level: u8) -> Self {
+        let level = level.clamp(MIN_LEVEL, MAX_LEVEL);
+        Self {
+            level,
+            level_up: default_level_up(level).to_string(),
+            board: empty_board(),
+            notes: String::new(),
+            variants: Vec::new(),
+        }
+    }
 
-impl Stage {
     pub fn filled(&self) -> usize {
         self.board.iter().filter(|u| u.is_some()).count()
     }
@@ -86,61 +115,8 @@ impl Stage {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct Stages {
-    #[serde(default)]
-    pub early: Stage,
-    #[serde(default)]
-    pub mid: Stage,
-    #[serde(default)]
-    pub late: Stage,
-}
-
-impl Stages {
-    pub fn get(&self, id: StageId) -> &Stage {
-        match id {
-            StageId::Early => &self.early,
-            StageId::Mid => &self.mid,
-            StageId::Late => &self.late,
-        }
-    }
-
-    pub fn get_mut(&mut self, id: StageId) -> &mut Stage {
-        match id {
-            StageId::Early => &mut self.early,
-            StageId::Mid => &mut self.mid,
-            StageId::Late => &mut self.late,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StageId {
-    Early,
-    Mid,
-    Late,
-}
-
-impl StageId {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            StageId::Early => "early",
-            StageId::Mid => "mid",
-            StageId::Late => "late",
-        }
-    }
-
-    pub fn from_str(value: &str) -> Self {
-        match value {
-            "mid" => StageId::Mid,
-            "late" => StageId::Late,
-            _ => StageId::Early,
-        }
-    }
-
-    pub fn all() -> [StageId; 3] {
-        [StageId::Early, StageId::Mid, StageId::Late]
-    }
+pub fn empty_board() -> Vec<Option<Unit>> {
+    vec![None; BOARD_SIZE]
 }
 
 /// ---------------------------------------------------------------- comps
@@ -160,11 +136,9 @@ pub struct Comp {
     pub created_at: String,
     #[serde(default)]
     pub updated_at: String,
+    /// Level-by-level build (at least one level, sorted ascending).
     #[serde(default)]
-    pub stages: Stages,
-    /// Meta guide when the comp was created from a template.
-    #[serde(default)]
-    pub guide: Option<crate::data::CompTemplate>,
+    pub levels: Vec<CompLevel>,
 }
 
 impl Comp {
@@ -177,10 +151,10 @@ impl Comp {
             is_example: false,
             created_at: now.clone(),
             updated_at: now,
-            stages: Stages::default(),
-            guide: None,
+            levels: vec![CompLevel::new(MIN_LEVEL)],
         }
     }
+
 }
 
 /// ---------------------------------------------------------------- settings & state
@@ -195,7 +169,7 @@ pub struct Settings {
     #[serde(default = "default_overlay_version")]
     pub overlay_ui_version: u32,
     #[serde(default)]
-    pub overlay_stage: HashMap<String, String>,
+    pub overlay_level: HashMap<String, u8>,
     #[serde(default)]
     pub last_comp_id: Option<String>,
     #[serde(default = "default_true")]
@@ -211,6 +185,9 @@ fn default_scale() -> f32 {
 fn default_overlay_version() -> u32 {
     2
 }
+fn default_true() -> bool {
+    true
+}
 
 impl Default for Settings {
     fn default() -> Self {
@@ -218,7 +195,7 @@ impl Default for Settings {
             overlay_alpha: default_alpha(),
             overlay_scale: default_scale(),
             overlay_ui_version: default_overlay_version(),
-            overlay_stage: HashMap::new(),
+            overlay_level: HashMap::new(),
             last_comp_id: None,
             sidebar_open: true,
         }
@@ -231,38 +208,25 @@ pub struct State {
     pub version: u32,
     #[serde(default)]
     pub comps: Vec<Comp>,
-    #[serde(default = "default_true")]
-    pub seeded: bool,
     #[serde(default)]
     pub settings: Settings,
 }
 
 fn default_version() -> u32 {
-    1
-}
-fn default_true() -> bool {
-    true
+    STATE_VERSION
 }
 
 impl State {
-    pub fn fresh(with_sample: bool) -> Self {
+    pub fn fresh() -> Self {
         Self {
-            version: 1,
-            comps: if with_sample {
-                let pentakill = sample_comp();
-                let mut test = sample_comp();
-                test.name = "Test · Ejemplo".to_string();
-                vec![pentakill, test]
-            } else {
-                Vec::new()
-            },
-            seeded: true,
+            version: STATE_VERSION,
+            comps: Vec::new(),
             settings: Settings::default(),
         }
     }
 
     pub fn normalize(&mut self, data: &Data) {
-        self.version = 1;
+        self.version = STATE_VERSION;
         for comp in &mut self.comps {
             comp.name = truncate(&comp.name, 80);
             if comp.name.trim().is_empty() {
@@ -272,12 +236,26 @@ impl State {
             if comp.id.trim().is_empty() {
                 comp.id = new_id("comp");
             }
-            for stage_id in StageId::all() {
-                let stage = comp.stages.get_mut(stage_id);
-                stage.board.resize(BOARD_SIZE, None);
-                stage.board.truncate(BOARD_SIZE);
-                stage.notes = truncate(&stage.notes, 2000);
-                for slot in &mut stage.board {
+            if comp.levels.is_empty() {
+                comp.levels.push(CompLevel::new(MIN_LEVEL));
+            }
+            for level in &mut comp.levels {
+                level.level = level.level.clamp(MIN_LEVEL, MAX_LEVEL);
+                let mut label: String = level
+                    .level_up
+                    .trim()
+                    .chars()
+                    .filter(|c| c.is_ascii_digit() || *c == '-')
+                    .take(5)
+                    .collect();
+                if label.is_empty() {
+                    label = default_level_up(level.level).to_string();
+                }
+                level.level_up = label;
+                level.board.resize(BOARD_SIZE, None);
+                level.board.truncate(BOARD_SIZE);
+                level.notes = truncate(&level.notes, 2000);
+                for slot in &mut level.board {
                     let keep = match slot {
                         None => false,
                         Some(unit) => data.champion(&unit.champion_slug).is_some(),
@@ -300,13 +278,46 @@ impl State {
                         unit.note = truncate(&unit.note, 500);
                     }
                 }
+                let existing: Vec<String> = level
+                    .board
+                    .iter()
+                    .flatten()
+                    .map(|unit| unit.champion_slug.clone())
+                    .collect();
+                for variant in &mut level.variants {
+                    variant.name = truncate(variant.name.trim(), 24);
+                    if variant.name.is_empty() {
+                        variant.name = "Variante".to_string();
+                    }
+                    let mut used: Vec<String> = Vec::new();
+                    variant.swaps.retain(|swap| {
+                        swap.from != swap.to
+                            && existing.contains(&swap.from)
+                            && data.champion(&swap.to).is_some()
+                            && !used.contains(&swap.from)
+                            && {
+                                used.push(swap.from.clone());
+                                true
+                            }
+                    });
+                }
             }
+            comp.levels.sort_by_key(|level| level.level);
+            let mut seen_levels: Vec<u8> = Vec::new();
+            comp.levels.retain(|level| {
+                if seen_levels.contains(&level.level) {
+                    return false;
+                }
+                seen_levels.push(level.level);
+                true
+            });
         }
         self.settings.overlay_alpha = self.settings.overlay_alpha.clamp(0.25, 1.0);
         self.settings.overlay_scale = self.settings.overlay_scale.clamp(0.75, 1.5);
-        self.settings.overlay_ui_version = 2;
-        self.settings.overlay_stage.retain(|id, stage| {
-            id.len() <= 80 && matches!(stage.as_str(), "early" | "mid" | "late")
+        self.settings.overlay_ui_version = 3;
+        let valid_ids: Vec<String> = self.comps.iter().map(|comp| comp.id.clone()).collect();
+        self.settings.overlay_level.retain(|id, level| {
+            valid_ids.contains(id) && (MIN_LEVEL..=MAX_LEVEL).contains(level)
         });
     }
 
@@ -314,81 +325,21 @@ impl State {
         self.comps.iter().position(|c| c.id == id)
     }
 
-    pub fn overlay_stage(&self, comp_id: &str) -> StageId {
-        self.settings
-            .overlay_stage
-            .get(comp_id)
-            .map(|s| StageId::from_str(s))
-            .unwrap_or(StageId::Late)
+    /// Level shown by the overlay for a comp (index into `comp.levels`).
+    pub fn overlay_level_index(&self, comp: &Comp) -> usize {
+        let stored = self.settings.overlay_level.get(&comp.id).copied();
+        stored
+            .and_then(|level| comp.levels.iter().position(|entry| entry.level == level))
+            .unwrap_or_else(|| comp.levels.len().saturating_sub(1))
     }
 
-    pub fn set_overlay_stage(&mut self, comp_id: &str, stage: StageId) {
-        self.settings
-            .overlay_stage
-            .insert(comp_id.to_string(), stage.as_str().to_string());
+    pub fn set_overlay_level(&mut self, comp_id: &str, level: u8) {
+        self.settings.overlay_level.insert(comp_id.to_string(), level);
     }
 }
 
 fn truncate(value: &str, max: usize) -> String {
     value.chars().take(max).collect()
-}
-
-/// ---------------------------------------------------------------- sample
-
-fn sample_comp() -> Comp {
-    let mut comp = Comp::new("Pentakill · Ejemplo");
-    comp.is_example = true;
-    comp.notes =
-        "Composición de ejemplo para que veas cómo funciona Hexforge. Edita, borra o crea la tuya."
-            .to_string();
-
-    let early = &mut comp.stages.early;
-    early.board[24] = Some(Unit::new("gnar", 1, &["guinsoos-rageblade"]));
-    early.board[16] = Some(Unit::new("olaf", 1, &["gargoyle-stoneplate"]));
-    early.board[26] = Some(Unit::new("karthus", 1, &["blue-buff2"]));
-    early.board[22] = Some(Unit::new("viego", 1, &["hand-of-justice"]));
-    early.notes = "Sube nivel 4 y juega la copia más fuerte. No gastes oro en refills.".to_string();
-
-    let mid = &mut comp.stages.mid;
-    mid.board[15] = Some(Unit::new(
-        "olaf",
-        2,
-        &["gargoyle-stoneplate", "spiritvisage"],
-    ));
-    mid.board[17] = Some(Unit::new("yorick", 2, &["sunfire-cape"]));
-    mid.board[22] = Some(Unit::new("viego", 2, &["hand-of-justice"]));
-    mid.board[24] = Some(Unit::new(
-        "gnar",
-        2,
-        &["guinsoos-rageblade", "giant-slayer"],
-    ));
-    mid.board[26] = Some(Unit::new("karthus", 2, &["blue-buff2", "jeweled-gauntlet"]));
-    mid.notes = "Nivel 7: rueda por Olaf y Yorick. Guarda oro para subir a 8.".to_string();
-
-    let late = &mut comp.stages.late;
-    late.board[15] = Some(Unit::new(
-        "olaf",
-        2,
-        &["gargoyle-stoneplate", "spiritvisage", "sunfire-cape"],
-    ));
-    late.board[17] = Some(Unit::new(
-        "yorick",
-        2,
-        &["gargoyle-stoneplate", "spiritvisage", "sunfire-cape"],
-    ));
-    late.board[19] = Some(Unit::new(
-        "mordekaiser",
-        2,
-        &["guinsoos-rageblade", "bloodthirster", "titans-resolve"],
-    ));
-    late.board[22] = Some(Unit::new("viego", 2, &[]));
-    late.board[23] = Some(Unit::new("kayle", 2, &[]));
-    late.board[24] = Some(Unit::new("gnar", 2, &[]));
-    late.board[26] = Some(Unit::new("karthus", 2, &[]));
-    late.notes =
-        "Pentakill 7 activo. Mantén a Mordekaiser delante y a Kayle/Gnar protegidos.".to_string();
-
-    comp
 }
 
 /// ---------------------------------------------------------------- storage
@@ -419,15 +370,16 @@ pub fn export_path() -> PathBuf {
 pub fn load_or_seed(data: &Data) -> State {
     if let Ok(text) = fs::read_to_string(state_path()) {
         if let Ok(mut state) = serde_json::from_str::<State>(&text) {
+            if state.version < STATE_VERSION {
+                // Builds changed from 3 stages to level-based builds: start clean.
+                state = State::fresh();
+            }
             state.normalize(data);
+            let _ = save(&state);
             return state;
         }
     }
-    if let Some(mut state) = import_from_webview2() {
-        state.normalize(data);
-        return state;
-    }
-    let mut state = State::fresh(true);
+    let mut state = State::fresh();
     state.normalize(data);
     let _ = save(&state);
     state
@@ -467,82 +419,6 @@ pub fn import_default() -> Result<State, String> {
         ));
     }
     import_from_file(&path)
-}
-
-/// Best effort: recover the JSON stored in the Tauri/WebView2 localStorage.
-fn import_from_webview2() -> Option<State> {
-    let dir = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
-    let leveldb = dir
-        .join("com.hexforge.tft")
-        .join("EBWebView")
-        .join("Default")
-        .join("Local Storage")
-        .join("leveldb");
-    if !leveldb.is_dir() {
-        return None;
-    }
-    let mut files: Vec<PathBuf> = fs::read_dir(&leveldb)
-        .ok()?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| {
-            p.extension()
-                .and_then(|x| x.to_str())
-                .map(|x| x == "log" || x == "ldb")
-                .unwrap_or(false)
-        })
-        .collect();
-    files.sort();
-    files.reverse();
-    for file in files {
-        let Ok(bytes) = fs::read(&file) else {
-            continue;
-        };
-        if let Some(json) = extract_json(&bytes) {
-            if let Ok(mut state) = serde_json::from_str::<State>(&json) {
-                if state.comps.iter().any(|c| !c.stages.late.board.is_empty()) {
-                    state.normalize(Data::get());
-                    return Some(state);
-                }
-            }
-        }
-    }
-    None
-}
-
-fn extract_json(bytes: &[u8]) -> Option<String> {
-    let marker = b"\"comps\":[";
-    let pos = bytes
-        .windows(marker.len())
-        .position(|window| window == marker)?;
-    let start = bytes[..pos].iter().rposition(|&b| b == b'{')?;
-    let mut depth = 0i32;
-    let mut in_string = false;
-    let mut escaped = false;
-    for (offset, &b) in bytes[start..].iter().enumerate() {
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if b == b'\\' {
-                escaped = true;
-            } else if b == b'"' {
-                in_string = false;
-            }
-            continue;
-        }
-        match b {
-            b'"' => in_string = true,
-            b'{' => depth += 1,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return String::from_utf8(bytes[start..start + offset + 1].to_vec()).ok();
-                }
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 /// ---------------------------------------------------------------- misc

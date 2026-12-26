@@ -21,24 +21,26 @@ iconos reales, incluidos en el repositorio.
 - **Estado por composición**: la barra superior indica `BORRADOR` (dorado) o `GUARDADO` (verde).
   Los cambios viven en memoria hasta pulsar **Guardar**; al cambiar de composición no se pierde
   nada de lo guardado y los cambios sin guardar de otra composición no se mezclan.
-- **Plantillas meta** (28 comps de guiadeparche): el botón de capas del top bar abre el catálogo;
-  al elegir una se crea la composición con sus tableros, nivel/ronda de cada etapa y una **GUÍA**
-  con condiciones para jugarla, prioridad de items (carry y tanque), aumentos recomendados,
-  artefactos/radiantes/emblemas y mejores builds con plaza media.
 - **Código de equipo (Team Planner)**: el botón `</>` importa códigos como
-  `0240e4283ff4113ee41243e3f13fb000TFTSet19` (como composición nueva o añadiéndolos a la etapa
+  `0240e4283ff4113ee41243e3f13fb000TFTSet19` (como composición nueva o añadiéndolos al nivel
   actual) y copia el código del tablero activo.
 - **Campeones con desbloqueo**: los que necesitan una condición llevan un candado en el banco;
   el tooltip y el inspector muestran cómo desbloquearlos.
-- **Nivel y ronda por etapa** (ej. `Temprano · Nv 5 · 3-1`) editables en el panel derecho.
-  Las etapas vacías heredan el tablero de la anterior, así no hay que volver a colocar todo.
-- **Tres etapas por composición**: Temprano, Medio y Tarde, cada una con su tablero 7×4
-  hexagonal (hexágonos reales, filas 2 y 4 escalonadas).
+- **Construcción por niveles** (Nv 4…10): cada nivel tiene su propio tablero 7×4 hexagonal
+  (hexágonos reales, filas 2 y 4 escalonadas). Se añaden o quitan niveles con el `+` de las
+  pestañas o la `x` del nivel activo; un nivel nuevo empieza con una copia del nivel anterior
+  para solo editar las diferencias.
+- **Panel izquierdo del tablero (build por nivel)**: lista de niveles con la ronda en la que se
+  sube (`↑ 2-1`, editable en el nivel activo), los campeones de cada nivel y **variantes** por
+  nivel (`Principal`, `Variante 1`, …). Al elegir una variante, el campeón reemplazado se ve
+  atenuado y en la esquina superior derecha de su hexágono aparece el reemplazo; se define
+  seleccionando una unidad del tablero y luego un campeón del banco, y se quita con clic en el
+  hexágono dorado o clic derecho sobre la unidad. Clic derecho en una variante la elimina.
 - **Unidades**: retrato recortado, estrellas, coste e items en la parte inferior. Arrastrar para
   mover o intercambiar, `Supr` o clic derecho para quitar.
 - **Banco** con pestañas Campeones/Objetos, buscador, filtro de coste y categoría de objeto.
 - **Sinergias** calculadas en vivo con icono, tier y descripción; panel de detalle con notas de
-  etapa y notas generales.
+  nivel y notas generales.
 - **Overlay**: ventana sin marco, transparente y siempre encima. Se arrastra desde el tirador,
   muestra el campo hexagonal completo con hover por campeón (items necesarios y recomendados) y
   permite ajustar opacidad del fondo y escala.
@@ -101,7 +103,7 @@ se regeneran solos.
 
 ## Atajos
 
-- `1` / `2` / `3`: etapa Temprano / Medio / Tarde.
+- `1`…`8`: seleccionan el 1.er, 2.º, … nivel de la composición.
 - `Supr`: quitar la unidad seleccionada.
 - `Esc`: cerrar selección, edición de nombre o ajustes del overlay.
 - Arrastrar y soltar para mover campeones y equipar objetos.
@@ -120,7 +122,7 @@ hexforge/
 │   │   │   ├── builder.rs      # sidebar, top bar, tablero, banco, sinergias y detalle
 │   │   │   ├── overlay.rs      # overlay transparente, hover y tooltip
 │   │   │   ├── app.rs          # estado compartido, dirty/guardado y acciones
-│   │   │   ├── model.rs        # composiciones, etapas y persistencia
+│   │   │   ├── model.rs        # composiciones, niveles y persistencia
 │   │   │   ├── data.rs         # datos del Set 19 (incluidos en el binario)
 │   │   │   ├── synergy.rs      # cálculo de sinergias y tiers
 │   │   │   ├── assets.rs       # texturas PNG y SVG (resvg)
@@ -147,7 +149,7 @@ fuera del repositorio hay que copiar `assets/` junto a él.
 
 ## Limitaciones conocidas
 
-- No detecta partidas ni lee el cliente de Riot: el cambio de etapa es manual.
+- No detecta partidas ni lee el cliente de Riot: el cambio de nivel y la fase de subida son manuales.
 - Las recomendaciones de objetos son estáticas por campeón (no hay estadísticas en vivo).
 - El overlay no se dibuja sobre juegos en **fullscreen exclusivo**; usa TFT en ventana sin bordes.
 - No es una herramienta oficial ni está afiliada a Riot Games ni a Mobalytics.

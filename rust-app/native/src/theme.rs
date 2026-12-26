@@ -82,37 +82,6 @@ pub fn tier_label(tier: &str) -> &'static str {
     }
 }
 
-// ---------------------------------------------------------------- stages
-
-pub const STAGES: [(&str, &str, &str, &str); 3] = [
-    (
-        "early",
-        "Temprano",
-        "2-1 a 3-7",
-        "Nivel 4-6. Busca unidades de coste 1-2 y una base sólida.",
-    ),
-    (
-        "mid",
-        "Medio",
-        "4-1 a 5-1",
-        "Nivel 7-8. Coloca tu carry y empieza a completar sinergias.",
-    ),
-    (
-        "late",
-        "Tardío",
-        "5-2 al final",
-        "Nivel 8-10. Tablero final, 2 estrellas y los items definitivos.",
-    ),
-];
-
-pub fn stage_short(id: &str) -> &'static str {
-    STAGES
-        .iter()
-        .find(|s| s.0 == id)
-        .map(|s| s.1)
-        .unwrap_or("Temprano")
-}
-
 // ---------------------------------------------------------------- painting
 
 pub fn draw_star(painter: &Painter, center: Pos2, radius: f32, color: Color32) {

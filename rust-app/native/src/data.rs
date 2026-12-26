@@ -1,5 +1,4 @@
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use serde::Deserialize;
 use std::sync::OnceLock;
 
 #[derive(Debug, Deserialize)]
@@ -7,9 +6,6 @@ pub struct Data {
     pub traits: Vec<Trait>,
     pub champions: Vec<Champion>,
     pub items: Vec<Item>,
-    /// Meta compositions bundled from guiadeparche (data/tft-set19-comps.json).
-    #[serde(skip)]
-    pub comps: Vec<CompTemplate>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -67,164 +63,12 @@ pub struct Item {
     pub builds_from: Vec<String>,
 }
 
-/// Meta composition bundled from guiadeparche (also stored as a comp's guide).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CompTemplate {
-    #[serde(default)]
-    pub id: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub tier: String,
-    #[serde(default)]
-    pub difficulty: String,
-    #[serde(default)]
-    pub category: String,
-    #[serde(default)]
-    pub damage: String,
-    #[serde(default)]
-    pub tip: String,
-    #[serde(default)]
-    pub carry: Option<TemplateCarry>,
-    #[serde(default)]
-    pub item_order: Vec<String>,
-    #[serde(default)]
-    pub tank_item_order: Vec<String>,
-    #[serde(default)]
-    pub conditions: Vec<TemplateCondition>,
-    #[serde(default)]
-    pub augments: Vec<String>,
-    #[serde(default)]
-    pub best_items: HashMap<String, Vec<TemplateItemSet>>,
-    #[serde(default)]
-    pub best_builds: Vec<TemplateBuilds>,
-    #[serde(default)]
-    pub levels: Vec<TemplateLevel>,
-    #[serde(default)]
-    pub boards: Vec<TemplateBoard>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TemplateCarry {
-    pub champion: String,
-    #[serde(default)]
-    pub items: Vec<String>,
-    #[serde(default)]
-    pub emblem: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TemplateCondition {
-    #[serde(default)]
-    pub item: Option<String>,
-    #[serde(default)]
-    pub champion: Option<String>,
-    #[serde(default)]
-    pub early: bool,
-    #[serde(default)]
-    pub op: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TemplateItemSet {
-    pub champion: String,
-    #[serde(default)]
-    pub items: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TemplateBuilds {
-    pub champion: String,
-    #[serde(default)]
-    pub builds: Vec<TemplateBuild>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TemplateBuild {
-    #[serde(default)]
-    pub items: Vec<String>,
-    #[serde(default)]
-    pub avg_place: f32,
-    #[serde(default)]
-    pub place_change: f32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TemplateLevel {
-    #[serde(default)]
-    pub level: Option<u8>,
-    #[serde(default)]
-    pub stage: Option<u8>,
-    #[serde(default)]
-    pub round: Option<u8>,
-    #[serde(default)]
-    pub roll: bool,
-    #[serde(default)]
-    pub units: Vec<TemplateUnit>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TemplateUnit {
-    pub champion: String,
-    #[serde(default = "default_one")]
-    pub star: u8,
-    #[serde(default)]
-    pub items: Vec<String>,
-}
-
-fn default_one() -> u8 {
-    1
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TemplateBoard {
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub cells: Vec<TemplateCell>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TemplateCell {
-    #[serde(default)]
-    pub row: u8,
-    #[serde(default)]
-    pub col: u8,
-    pub champion: String,
-    #[serde(default = "default_one")]
-    pub star: u8,
-    #[serde(default)]
-    pub items: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct CompsFile {
-    #[serde(default)]
-    comps: Vec<CompTemplate>,
-}
-
 impl Data {
     pub fn get() -> &'static Data {
         static D: OnceLock<Data> = OnceLock::new();
         D.get_or_init(|| {
-            let mut data: Data =
-                serde_json::from_str(include_str!("../../../data/tft-set19.json"))
-                    .expect("no se pudo leer data/tft-set19.json");
-            let comps: CompsFile =
-                serde_json::from_str(include_str!("../../../data/tft-set19-comps.json"))
-                    .expect("no se pudo leer data/tft-set19-comps.json");
-            data.comps = comps.comps;
-            data
+            serde_json::from_str(include_str!("../../../data/tft-set19.json"))
+                .expect("no se pudo leer data/tft-set19.json")
         })
     }
 

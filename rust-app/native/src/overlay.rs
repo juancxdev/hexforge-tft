@@ -1,6 +1,5 @@
 #![allow(deprecated)]
 use crate::app::Shared;
-use crate::model::StageId;
 use crate::theme::*;
 use egui::{
     Align2, Color32, CornerRadius, FontId, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind,
@@ -72,13 +71,14 @@ fn header(ui: &mut Ui, app: &mut Shared) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
 
-        let current = app.overlay_stage();
+        let current = app.overlay_level_index();
+        let levels: Vec<u8> = app.comp().levels.iter().map(|level| level.level).collect();
         let mut picked = None;
-        for stage in StageId::all() {
-            let selected = stage == current;
+        for (index, level) in levels.iter().enumerate() {
+            let selected = index == current;
             let response = ui.add(
                 egui::Button::new(
-                    RichText::new(stage_short(stage.as_str()))
+                    RichText::new(format!("Nv {level}"))
                         .size(9.5)
                         .color(if selected {
                             Color32::from_rgb(20, 15, 7)
@@ -96,11 +96,11 @@ fn header(ui: &mut Ui, app: &mut Shared) {
                 .min_size(Vec2::new(0.0, 20.0)),
             );
             if response.clicked() {
-                picked = Some(stage);
+                picked = Some(index);
             }
         }
-        if let Some(stage) = picked {
-            app.set_overlay_stage(stage);
+        if let Some(index) = picked {
+            app.set_overlay_level_index(index);
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -123,12 +123,12 @@ fn header(ui: &mut Ui, app: &mut Shared) {
 }
 
 fn board(ui: &mut Ui, app: &mut Shared) -> Option<(usize, Rect)> {
-    let stage = app.overlay_stage();
+    let level_index = app.overlay_level_index();
     let Some(comp_index) = app.state.comp_index(&app.comp().id) else {
         return None;
     };
     let units: Vec<Option<crate::model::Unit>> =
-        app.state.comps[comp_index].stages.get(stage).board.clone();
+        app.state.comps[comp_index].levels[level_index].board.clone();
 
     let gap = 2.0;
     let avail = ui.available_width();
@@ -314,11 +314,11 @@ fn draw_cell(
 }
 
 fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, window: Rect) {
-    let stage = app.overlay_stage();
+    let level_index = app.overlay_level_index();
     let Some(comp_index) = app.state.comp_index(&app.comp().id) else {
         return;
     };
-    let Some(unit) = app.state.comps[comp_index].stages.get(stage).board[index].clone() else {
+    let Some(unit) = app.state.comps[comp_index].levels[level_index].board[index].clone() else {
         return;
     };
     let Some(champ) = app.data.champion(&unit.champion_slug).cloned() else {

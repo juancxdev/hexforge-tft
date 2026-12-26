@@ -4103,16 +4103,12 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
         PickerMode::Items => "componentes y completos".to_string(),
     };
     let screen_bottom = child.ctx().viewport_rect().bottom();
-    let fg = child
-        .ctx()
-        .layer_painter(egui::LayerId::new(
-            egui::Order::Foreground,
-            egui::Id::new("picker_foot_band"),
-        ))
-        .with_clip_rect(Rect::from_min_max(
-            Pos2::new(rect.left(), rect.top()),
-            Pos2::new(rect.right(), screen_bottom),
-        ));
+    // Painted in the normal UI layer (not a Foreground layer) so the footer
+    // band and the bank card border always stay BELOW modal dialogs.
+    let fg = ui.painter().with_clip_rect(Rect::from_min_max(
+        Pos2::new(rect.left(), rect.top()),
+        Pos2::new(rect.right(), screen_bottom),
+    ));
     fg.rect_filled(
         Rect::from_min_max(
             Pos2::new(rect.left(), body_bottom - 10.0),

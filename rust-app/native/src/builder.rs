@@ -1283,12 +1283,12 @@ fn right_panel(app: &mut Shared, ui: &mut Ui) {
         )
         .show(ui, |ui| {
             let avail = (ui.available_height() - 20.0).max(300.0);
-            let syn_h = (avail * 0.46)
-                .clamp(268.0, 380.0)
-                .min((avail - 196.0).max(220.0));
+            // The inspector only holds the "Condición OP" section: compact card,
+            // the synergies card keeps the remaining height.
+            let ins_h = 164.0;
+            let syn_h = (avail - ins_h - 16.0).max(220.0);
             synergy_card(app, ui, syn_h);
             ui.add_space(16.0);
-            let ins_h = (avail - syn_h - 16.0).max(150.0);
             inspector_card(app, ui, ins_h);
         });
 }
@@ -1585,46 +1585,6 @@ fn inspector_card(app: &mut Shared, ui: &mut Ui, height: f32) {
 }
 
 fn inspector(app: &mut Shared, ui: &mut Ui) {
-    ui.horizontal(|ui| {
-        section_bar(ui);
-        ui.label(RichText::new("DETALLE").font(bold(9.5)).color(MUTED));
-    });
-    ui.add_space(10.0);
-
-    let (empty, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 64.0), Sense::hover());
-    {
-        let painter = ui.painter();
-        painter.rect_filled(empty, CornerRadius::same(12), PANEL_2);
-        painter.rect_stroke(
-            empty,
-            CornerRadius::same(12),
-            Stroke::new(1.0, BORDER_SOFT),
-            StrokeKind::Inside,
-        );
-        painter.text(
-            Pos2::new(empty.left() + 14.0, empty.top() + 12.0),
-            Align2::LEFT_TOP,
-            "?",
-            FontId::proportional(17.0),
-            GOLD,
-        );
-        painter.text(
-            Pos2::new(empty.left() + 42.0, empty.top() + 13.0),
-            Align2::LEFT_TOP,
-            "Sin selección",
-            bold(11.5),
-            TEXT_SOFT,
-        );
-        painter.text(
-            Pos2::new(empty.left() + 42.0, empty.top() + 32.0),
-            Align2::LEFT_TOP,
-            "Haz clic en una unidad para configurarla",
-            FontId::proportional(9.0),
-            MUTED,
-        );
-    }
-    ui.add_space(14.0);
-
     // ---- OP condition (champion of the final comp + key item)
     ui.horizontal(|ui| {
         section_bar_colored(ui, VIOLET);
@@ -1761,65 +1721,6 @@ fn inspector(app: &mut Shared, ui: &mut Ui) {
                 });
         }
     }
-    ui.add_space(12.0);
-
-    // ---- Notes
-    let mut level_notes = app.level_ref().notes.clone();
-    ui.label(
-        RichText::new("Notas del nivel")
-            .font(bold(10.0))
-            .color(TEXT_SOFT),
-    );
-    ui.add_space(4.0);
-    Frame::new()
-        .fill(PANEL_2)
-        .stroke(Stroke::new(1.0, BORDER_SOFT))
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(Margin::symmetric(8, 6))
-        .show(ui, |ui| {
-            if ui
-                .add(
-                    egui::TextEdit::multiline(&mut level_notes)
-                        .frame(egui::Frame::NONE)
-                        .desired_rows(3)
-                        .hint_text("Ej. Prioriza subir a nivel 8.")
-                        .desired_width(f32::INFINITY),
-                )
-                .changed()
-            {
-                app.level_mut().notes = level_notes;
-                app.mark_dirty();
-            }
-        });
-
-    ui.add_space(10.0);
-    let mut comp_notes = app.comp().notes.clone();
-    ui.label(
-        RichText::new("Notas generales")
-            .font(bold(10.0))
-            .color(TEXT_SOFT),
-    );
-    ui.add_space(4.0);
-    Frame::new()
-        .fill(PANEL_2)
-        .stroke(Stroke::new(1.0, BORDER_SOFT))
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(Margin::symmetric(8, 6))
-        .show(ui, |ui| {
-            if ui
-                .add(
-                    egui::TextEdit::multiline(&mut comp_notes)
-                        .frame(egui::Frame::NONE)
-                        .desired_rows(3)
-                        .hint_text("Plan, augments, posicionamiento.")
-                        .desired_width(f32::INFINITY),
-                )
-                .changed()
-            {
-                app.comp_mut().notes = comp_notes;
-                app.mark_dirty();
-            }
-        });
 }
 
 // ---------------------------------------------------------------- center
@@ -2289,7 +2190,7 @@ fn add_level_modal(app: &mut Shared, ctx: &egui::Context) {
             ui.add_space(6.0);
             ui.label(
                 RichText::new(
-                    "Elige el nivel que quieres planificar. Si es nuevo, empieza con una copia del nivel anterior (tablero, variantes y notas).",
+                    "Elige el nivel que quieres planificar. Si es nuevo, empieza con una copia del nivel anterior (tablero, variantes y condición OP).",
                 )
                 .size(10.0)
                 .color(MUTED),
@@ -3994,22 +3895,23 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
         MUTED_2,
     );
 
-    let compact = content_w < 640.0;
-    let tabs_x = if compact { 160.0 } else { 194.0 };
-    let tabs_w = if compact { 150.0 } else { 168.0 };
+    let compact = content_w < 700.0;
+    let tabs_x = if compact { 146.0 } else { 194.0 };
+    let tabs_w = if compact { 156.0 } else { 178.0 };
     let filter_w = if compact { 112.0 } else { 176.0 };
+    let control_h = 30.0;
     let tabs_rect = Rect::from_min_size(
-        Pos2::new(head.left() + tabs_x, head.top() + 4.0),
-        Vec2::new(tabs_w, 28.0),
+        Pos2::new(head.left() + tabs_x, head.top() + 3.0),
+        Vec2::new(tabs_w, control_h),
     );
     picker_tabs(app, &mut child, tabs_rect);
 
     let search_x = tabs_rect.right() + 8.0;
     let fixed = tabs_x + tabs_w + 8.0 + filter_w + 38.0;
-    let search_w = (content_w - fixed).clamp(70.0, 220.0);
+    let search_w = (content_w - fixed).clamp(90.0, 260.0);
     let search_rect = Rect::from_min_size(
-        Pos2::new(search_x, head.top() + 4.0),
-        Vec2::new(search_w, 28.0),
+        Pos2::new(search_x, head.top() + 3.0),
+        Vec2::new(search_w, control_h),
     );
     picker_search(app, &mut child, search_rect);
 
@@ -4148,15 +4050,18 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
 }
 
 fn picker_tabs(app: &mut Shared, ui: &mut Ui, rect: Rect) {
-    let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(9), INPUT);
+    let painter = ui.painter().clone();
+    painter.rect_filled(rect, CornerRadius::same(10), INPUT);
     painter.rect_stroke(
         rect,
-        CornerRadius::same(9),
+        CornerRadius::same(10),
         Stroke::new(1.0, BORDER),
         StrokeKind::Inside,
     );
-    let seg_w = (rect.width() - 4.0) / 2.0;
+    let pad = 3.0;
+    let gap = 2.0;
+    let seg_w = (rect.width() - pad * 2.0 - gap) / 2.0;
+    let seg_h = rect.height() - pad * 2.0;
     for (index, (label, mode)) in [
         ("Campeones", PickerMode::Champions),
         ("Objetos", PickerMode::Items),
@@ -4165,23 +4070,38 @@ fn picker_tabs(app: &mut Shared, ui: &mut Ui, rect: Rect) {
     .enumerate()
     {
         let seg = Rect::from_min_size(
-            Pos2::new(rect.left() + 2.0 + seg_w * index as f32, rect.top() + 2.0),
-            Vec2::new(seg_w, rect.height() - 4.0),
+            Pos2::new(
+                rect.left() + pad + (seg_w + gap) * index as f32,
+                rect.top() + pad,
+            ),
+            Vec2::new(seg_w, seg_h),
         );
         let response = ui.interact(seg, ui.id().with(("picker_tab", index)), Sense::click());
         let selected = app.picker_mode == *mode;
+        let hovered = response.hovered();
+        if hovered {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
         if selected {
             painter.rect_filled(seg, CornerRadius::same(7), GOLD);
+            painter.rect_stroke(
+                seg,
+                CornerRadius::same(7),
+                Stroke::new(1.0, Color32::from_rgb(240, 214, 150)),
+                StrokeKind::Inside,
+            );
+        } else if hovered {
+            painter.rect_filled(seg, CornerRadius::same(7), PANEL_3);
         }
         painter.text(
             seg.center(),
             Align2::CENTER_CENTER,
             *label,
-            bold(9.5),
+            bold(10.5),
             if selected {
                 GOLD_DEEP
-            } else if response.hovered() {
-                TEXT_SOFT
+            } else if hovered {
+                TEXT
             } else {
                 MUTED
             },
@@ -4194,22 +4114,51 @@ fn picker_tabs(app: &mut Shared, ui: &mut Ui, rect: Rect) {
 
 fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
     let painter = ui.painter().clone();
-    painter.rect_filled(rect, CornerRadius::same(9), INPUT);
+    let field_id = egui::Id::new("picker_search_field");
+    let focused = ui.ctx().memory(|m| m.has_focus(field_id));
+    let has_text = !app.search.is_empty();
+    let box_resp = ui.interact(rect, ui.id().with("picker_search_box"), Sense::click());
+    let hovered = box_resp.hovered() || focused;
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(10),
+        if focused {
+            Color32::from_rgb(19, 24, 33)
+        } else {
+            INPUT
+        },
+    );
     painter.rect_stroke(
         rect,
-        CornerRadius::same(9),
-        Stroke::new(1.0, BORDER),
+        CornerRadius::same(10),
+        Stroke::new(
+            if focused { 1.4 } else { 1.0 },
+            if focused {
+                alpha(GOLD, 200)
+            } else if hovered {
+                alpha(GOLD, 90)
+            } else {
+                BORDER
+            },
+        ),
         StrokeKind::Inside,
     );
     magnifier(
         &painter,
-        Pos2::new(rect.left() + 12.0, rect.center().y),
-        MUTED_2,
+        Pos2::new(rect.left() + 14.0, rect.center().y),
+        if focused {
+            GOLD_BRIGHT
+        } else if hovered {
+            TEXT_SOFT
+        } else {
+            Color32::from_rgb(150, 158, 172)
+        },
     );
 
+    let clear_w = if has_text { 22.0 } else { 0.0 };
     let edit_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + 24.0, rect.top() + 2.0),
-        Pos2::new(rect.right() - 8.0, rect.bottom() - 2.0),
+        Pos2::new(rect.left() + 28.0, rect.top() + 2.0),
+        Pos2::new(rect.right() - 6.0 - clear_w, rect.bottom() - 2.0),
     );
     let mut child = ui.new_child(
         egui::UiBuilder::new()
@@ -4217,17 +4166,53 @@ fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
     let hint = match app.picker_mode {
-        PickerMode::Champions => "Buscar campeón",
-        PickerMode::Items => "Buscar objeto",
+        PickerMode::Champions => "Buscar campeón…",
+        PickerMode::Items => "Buscar objeto…",
     };
-    child.add(
+    let edit = child.add(
         egui::TextEdit::singleline(&mut app.search)
+            .id(field_id)
             .frame(egui::Frame::NONE)
-            .font(FontId::proportional(9.5))
+            .font(FontId::proportional(10.5))
+            .text_color(TEXT)
             .hint_text(hint)
             .margin(Margin::ZERO)
             .desired_width(edit_rect.width()),
     );
+    if box_resp.clicked() && !edit.has_focus() {
+        ui.ctx().memory_mut(|m| m.request_focus(field_id));
+    }
+    if has_text {
+        let x_rect = Rect::from_center_size(
+            Pos2::new(rect.right() - 14.0, rect.center().y),
+            Vec2::splat(18.0),
+        );
+        let x_resp = ui.interact(x_rect, ui.id().with("picker_search_clear"), Sense::click());
+        let x_hovered = x_resp.hovered();
+        if x_hovered {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let xp = ui.painter();
+        xp.circle_filled(
+            x_rect.center(),
+            8.0,
+            if x_hovered {
+                alpha(RED, 220)
+            } else {
+                Color32::from_rgb(35, 41, 52)
+            },
+        );
+        xp.text(
+            x_rect.center(),
+            Align2::CENTER_CENTER,
+            "x",
+            bold(9.0),
+            if x_hovered { Color32::WHITE } else { TEXT_SOFT },
+        );
+        if x_resp.clicked() {
+            app.search.clear();
+        }
+    }
 }
 
 fn picker_filter(app: &mut Shared, ui: &mut Ui, rect: Rect) {

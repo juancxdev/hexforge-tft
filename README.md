@@ -29,8 +29,10 @@ iconos reales, incluidos en el repositorio.
 - **Construcción por niveles** (Nv 4…10): cada nivel tiene su propio tablero 7×4 hexagonal
   (hexágonos reales, filas 2 y 4 escalonadas). Las pestañas `Nv 4 | Nv 7 | … | +` están sobre el
   tablero; `+` abre el selector de niveles. Un nivel nuevo empieza como **copia del nivel
-  anterior** (tablero, variantes y notas) para solo editar las diferencias, y los niveles
+  anterior** (tablero, variantes y condición OP) para solo editar las diferencias, y los niveles
   anteriores se conservan intactos. `Quitar nivel` (en la tarjeta lateral) elimina el nivel activo.
+- **Cabecera del banco**: selector `Campeones | Objetos` tipo píldora dorada y buscador con
+  lupa, borde dorado al enfocar y botón `x` para limpiar el texto.
 - **Panel izquierdo del tablero**:
   - Mini tarjeta del nivel activo con **FASE** (ronda en la que se sube: chips `2-1`, `2-5`,
     `3-2`, `3-5`, `4-2`, `5-1`, `6-1`), **REROLLS** (campo numérico) y `Quitar nivel`.
@@ -51,16 +53,17 @@ iconos reales, incluidos en el repositorio.
   - **Clic en un objeto** equipado lo convierte en **Radiante** (`Radiante · Nombre`, se guarda
     como `radiant:<slug>` y se ve con marco dorado); clic de nuevo lo devuelve a normal. La **x**
     pequeña encima de cada ranura lo quita.
-- **Condición OP** (en el panel Detalle): elige un **campeón de la compo final** (nivel más
-  alto) y el **objeto clave** (emblema, artefacto, completado…) que hace OP a la composición.
-  Se abre un modal con los campeones de la compo final, buscador y categorías de objetos; la
-  pareja se guarda por nivel (`op_condition`) y se muestra con sus iconos en Detalle. Al añadir
-  un nivel nuevo se copia la del nivel anterior y se puede cambiar o quitar.
+- **Condición OP** (en el panel derecho, debajo de Sinergias): elige un **campeón de la
+  compo final** (nivel más alto) y el **objeto clave** (emblema, artefacto, completado…) que
+  hace OP a la composición. Se abre un modal con los campeones de la compo final, buscador y
+  categorías de objetos; la pareja se guarda por nivel (`op_condition`) y se muestra con sus
+  iconos. Al añadir un nivel nuevo se copia la del nivel anterior y se puede cambiar o quitar.
 - **Unidades**: retrato recortado, estrellas, coste e items en la parte inferior. Arrastrar para
   mover o intercambiar, `Supr` o clic derecho para quitar.
 - **Banco** con pestañas Campeones/Objetos, buscador, filtro de coste y categoría de objeto.
-- **Sinergias** calculadas en vivo con icono, tier y descripción; panel de detalle con notas de
-  nivel y notas generales.
+- **Sinergias** calculadas en vivo con icono, tier y descripción en el panel derecho; debajo
+  queda la tarjeta de **Condición OP**. (Las notas de nivel y generales se quitaron del panel;
+  la nota de cada campeón sigue en su modal.)
 - **Overlay**: ventana sin marco, transparente y siempre encima. Se arrastra desde el tirador,
   muestra el campo hexagonal completo con hover por campeón (items necesarios y recomendados) y
   permite ajustar opacidad del fondo y escala.

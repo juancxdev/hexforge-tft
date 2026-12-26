@@ -360,7 +360,7 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
         })
         .collect();
 
-    let width = 280.0f32;
+    let width = 316.0f32;
     let mut x = if cell.center().x < window.center().x {
         cell.right() + 6.0
     } else {
@@ -370,10 +370,10 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
         window.left() + 4.0,
         (window.right() - width - 4.0).max(window.left() + 4.0),
     );
-    let mut y = cell.center().y - 105.0;
+    let mut y = cell.center().y - 70.0;
     y = y.clamp(
         window.top() + 4.0,
-        (window.bottom() - 200.0).max(window.top() + 4.0),
+        (window.bottom() - 150.0).max(window.top() + 4.0),
     );
 
     egui::Area::new(egui::Id::new("overlay_tooltip"))
@@ -390,7 +390,8 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
                 .corner_radius(CornerRadius::same(9))
                 .inner_margin(Margin::same(6))
                 .show(ui, |ui| {
-                    ui.set_max_width(width - 12.0);
+                    let content_w = width - 12.0;
+                    ui.set_max_width(content_w);
                     // Compact vertical rhythm so the whole card fits the overlay.
                     ui.spacing_mut().item_spacing.y = 1.0;
 
@@ -435,7 +436,7 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
                         .map(|text| text.trim().to_string())
                         .filter(|text| !text.is_empty())
                     {
-                        ui.add_space(3.0);
+                        ui.add_space(2.0);
                         ui.add(
                             egui::Label::new(
                                 RichText::new(format!("Desbloqueo: {unlock}"))
@@ -446,31 +447,31 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
                         );
                     }
 
-                    section_label(ui, "Necesarios", &format!("{}/3", equipped.len()));
-                    if equipped.is_empty() {
-                        ui.label(
-                            RichText::new("Sin items definidos")
-                                .size(9.0)
-                                .color(MUTED_2),
+                    // Necesarios | Recomendados side by side (one row, two columns).
+                    ui.add_space(3.0);
+                    let gap = 8.0;
+                    let col_w = (content_w - gap) / 2.0;
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::TOP), |ui| {
+                        ui.spacing_mut().item_spacing.x = gap;
+                        item_column(
+                            ui,
+                            app,
+                            col_w,
+                            "Necesarios",
+                            &format!("{}/3", equipped.len()),
+                            "Sin items definidos",
+                            &equipped,
                         );
-                    } else {
-                        for (slug, name) in &equipped {
-                            item_row(ui, app, slug, name);
-                        }
-                    }
-
-                    section_label(ui, "Recomendados", "Genéricos");
-                    if recommended.is_empty() {
-                        ui.label(
-                            RichText::new("Sin recomendaciones")
-                                .size(9.0)
-                                .color(MUTED_2),
+                        item_column(
+                            ui,
+                            app,
+                            col_w,
+                            "Recomendados",
+                            "Genéricos",
+                            "Sin recomendaciones",
+                            &recommended,
                         );
-                    } else {
-                        for (slug, name) in &recommended {
-                            item_row(ui, app, slug, name);
-                        }
-                    }
+                    });
                 });
         });
 }
@@ -505,43 +506,56 @@ fn trait_chip(ui: &mut Ui, app: &mut Shared, slug: &str, name: &str, color: Colo
     );
 }
 
-fn section_label(ui: &mut Ui, title: &str, hint: &str) {
-    ui.add_space(3.0);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(title).size(8.0).color(MUTED_2).strong());
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(RichText::new(hint).size(8.0).color(MUTED_2));
-        });
-    });
+/// One of the two tooltip columns: title row (title + hint) and its item rows.
+fn item_column(
+    ui: &mut Ui,
+    app: &mut Shared,
+    width: f32,
+    title: &str,
+    hint: &str,
+    empty: &str,
+    rows: &[(String, String)],
+) {
+    ui.allocate_ui_with_layout(
+        Vec2::new(width, 0.0),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.set_width(width);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(title).size(8.0).color(MUTED_2).strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(hint).size(8.0).color(MUTED_2));
+                });
+            });
+            if rows.is_empty() {
+                ui.label(RichText::new(empty).size(9.0).color(MUTED_2));
+            } else {
+                for (slug, name) in rows {
+                    item_row(ui, app, slug, name);
+                }
+            }
+        },
+    );
 }
 
-/// Recipe to build an item: "Component + Component". Artifacts and emblems
-/// without a recipe fall back to a short category label.
-fn item_recipe(app: &Shared, slug: &str) -> (String, bool) {
+/// Component slugs needed to build an item (empty for artifacts, etc.).
+fn recipe_components(app: &Shared, slug: &str) -> Vec<String> {
     let base = crate::data::item_base(slug);
-    let Some(item) = app.data.item(base) else {
-        return (String::new(), false);
-    };
-    if !item.builds_from.is_empty() {
-        let parts: Vec<String> = item
-            .builds_from
-            .iter()
-            .map(|part| {
-                app.data
-                    .item(part)
-                    .map(|component| component.name.clone())
-                    .unwrap_or_else(|| part.clone())
-            })
-            .collect();
-        return (parts.join(" + "), true);
-    }
-    let label = match item.category.as_str() {
-        "artifact" => "Artefacto",
-        "emblem" => "Emblema",
-        "component" => "Componente",
+    app.data
+        .item(base)
+        .map(|item| item.builds_from.clone())
+        .unwrap_or_default()
+}
+
+/// Short label for items that have no recipe.
+fn item_kind_label(app: &Shared, slug: &str) -> &'static str {
+    let base = crate::data::item_base(slug);
+    match app.data.item(base).map(|item| item.category.as_str()) {
+        Some("artifact") => "Artefacto",
+        Some("emblem") => "Emblema",
+        Some("component") => "Componente",
         _ => "",
-    };
-    (label.to_string(), false)
+    }
 }
 
 /// Shortens `text` with a trailing dot until it fits `max_width`.
@@ -572,55 +586,55 @@ fn fit_text(painter: &egui::Painter, text: &str, font: FontId, max_width: f32) -
     out
 }
 
+/// Item row: [icon] Name ............ [component icon] + [component icon]
+/// The recipe is drawn with the real component images (artifacts/emblems
+/// without recipe show a small category label instead).
 fn item_row(ui: &mut Ui, app: &mut Shared, slug: &str, name: &str) {
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 15.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 17.0), Sense::hover());
     let painter = ui.painter();
     let base = crate::data::item_base(slug);
     let radiant = crate::data::is_radiant_item(slug);
+    let item_icon = Rect::from_min_size(rect.left_center() + Vec2::new(0.0, -7.0), Vec2::splat(14.0));
     if let Some(texture) = app.assets.item(ui.ctx(), base) {
         painter.image(
             texture.id(),
-            Rect::from_min_size(rect.left_center() + Vec2::new(0.0, -6.5), Vec2::splat(13.0)),
+            item_icon,
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
             Color32::WHITE,
         );
+    } else {
+        painter.rect_filled(item_icon, CornerRadius::same(2), PANEL_3);
     }
     if radiant {
         painter.rect_stroke(
-            Rect::from_min_size(rect.left_center() + Vec2::new(0.0, -6.5), Vec2::splat(13.0)),
+            item_icon,
             CornerRadius::same(2),
             Stroke::new(1.0, GOLD_BRIGHT),
             StrokeKind::Inside,
         );
     }
-    let name_font = FontId::proportional(9.0);
-    let recipe_font = FontId::proportional(8.0);
-    let (recipe, is_recipe) = item_recipe(app, slug);
-    let gap = 6.0;
-    let text_left = rect.left() + 17.0;
-    let text_right = rect.right() - 1.0;
-    let total = (text_right - text_left).max(0.0);
-    let recipe_text = fit_text(
-        painter,
-        &recipe,
-        recipe_font.clone(),
-        total * if is_recipe { 0.56 } else { 0.38 },
-    );
-    let recipe_w = if recipe_text.is_empty() {
-        0.0
+
+    let components = recipe_components(app, slug);
+    let parts: Vec<String> = components.iter().take(3).cloned().collect();
+    let comp_size = 13.0;
+    let plus_w = 7.0;
+    let plus_gap = 1.0;
+    let n = parts.len() as f32;
+    let recipe_w = if n > 0.0 {
+        n * comp_size + (n - 1.0) * (plus_w + plus_gap * 2.0)
     } else {
-        painter
-            .layout_no_wrap(recipe_text.clone(), recipe_font.clone(), Color32::WHITE)
-            .size()
-            .x
-            + gap
+        0.0
     };
+    let recipe_space = if recipe_w > 0.0 { recipe_w + 5.0 } else { 1.0 };
+    let text_left = rect.left() + 18.0;
+    let text_right = rect.right() - recipe_space;
+    let name_font = FontId::proportional(9.0);
     let name_text = fit_text(
         painter,
         name,
         name_font.clone(),
-        (total - recipe_w).max(0.0),
+        (text_right - text_left).max(0.0),
     );
     painter.text(
         Pos2::new(text_left, rect.center().y),
@@ -629,14 +643,48 @@ fn item_row(ui: &mut Ui, app: &mut Shared, slug: &str, name: &str) {
         name_font,
         if radiant { GOLD_BRIGHT } else { TEXT_SOFT },
     );
-    if !recipe_text.is_empty() {
-        painter.text(
-            Pos2::new(text_right, rect.center().y),
-            Align2::RIGHT_CENTER,
-            recipe_text,
-            recipe_font,
-            if is_recipe { MUTED } else { MUTED_2 },
-        );
+
+    if !parts.is_empty() {
+        let mut cx = rect.right() - recipe_w;
+        let cy = rect.center().y;
+        for (i, component) in parts.iter().enumerate() {
+            let cr = Rect::from_min_size(
+                Pos2::new(cx, cy - comp_size * 0.5),
+                Vec2::splat(comp_size),
+            );
+            if let Some(texture) = app.assets.item(ui.ctx(), component) {
+                painter.image(
+                    texture.id(),
+                    cr,
+                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            } else {
+                painter.rect_filled(cr, CornerRadius::same(2), PANEL_3);
+            }
+            cx += comp_size;
+            if i + 1 < parts.len() {
+                painter.text(
+                    Pos2::new(cx + plus_gap + plus_w * 0.5, cy),
+                    Align2::CENTER_CENTER,
+                    "+",
+                    FontId::proportional(9.0),
+                    MUTED,
+                );
+                cx += plus_w + plus_gap * 2.0;
+            }
+        }
+    } else {
+        let label = item_kind_label(app, slug);
+        if !label.is_empty() {
+            painter.text(
+                rect.right_center() + Vec2::new(-1.0, 0.0),
+                Align2::RIGHT_CENTER,
+                label,
+                FontId::proportional(7.5),
+                MUTED_2,
+            );
+        }
     }
 }
 

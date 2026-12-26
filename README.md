@@ -69,9 +69,10 @@ iconos reales, incluidos en el repositorio.
 - **Overlay**: ventana sin marco, transparente y siempre encima; se ajusta en alto al contenido
   (sin hueco bajo el tablero). Se arrastra desde el tirador y muestra el campo hexagonal completo
   con chips de nivel, estrellas en cada unidad (mismo badge que el tablero) e items. Al pasar el
-  ratón por un campeón: emblemas (rasgos), texto de **desbloqueo** si lo tiene, `Necesarios`
-  (items equipados) y `Recomendados` con la **receta** de cada objeto (`Componente + Componente`;
-  `Artefacto`/`Emblema` si no tiene receta). El botón de cerrar es opaco y visible.
+  ratón por un campeón: emblemas (rasgos), texto de **desbloqueo** si lo tiene y, en una sola
+  fila, dos columnas: `Necesarios` (items equipados) y `Recomendados`. Cada objeto muestra a su
+  derecha la **receta con imágenes** de sus componentes (`[icono] + [icono]`; `Artefacto`/`Emblema`
+  si no tiene receta). El botón de cerrar es opaco y visible.
 - **Fondo del body**: color `#171c24` con la ilustración de contenido al 80 %, sin deformar
   (por debajo de 1280 px de ancho se recorta por la derecha).
 

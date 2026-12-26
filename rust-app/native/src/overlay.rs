@@ -61,6 +61,7 @@ pub fn draw(ui: &mut Ui, app: &mut Shared) {
 
 fn header(ui: &mut Ui, app: &mut Shared) {
     ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
         let (drag_rect, drag) = ui.allocate_exact_size(Vec2::new(13.0, 22.0), Sense::drag());
         let painter = ui.painter();
         for row in 0..4 {
@@ -85,24 +86,51 @@ fn header(ui: &mut Ui, app: &mut Shared) {
         let mut picked = None;
         for (index, level) in levels.iter().enumerate() {
             let selected = index == current;
-            let response = ui.add(
-                egui::Button::new(
-                    RichText::new(format!("Nv {level}"))
-                        .size(9.5)
-                        .color(if selected {
-                            Color32::from_rgb(20, 15, 7)
-                        } else {
-                            MUTED
-                        })
-                        .strong(),
-                )
-                .fill(if selected { GOLD } else { Color32::TRANSPARENT })
-                .stroke(Stroke::new(
-                    1.0,
-                    if selected { GOLD } else { Color32::TRANSPARENT },
-                ))
-                .corner_radius(CornerRadius::same(5))
-                .min_size(Vec2::new(0.0, 20.0)),
+            let label = format!("Nv {level}");
+            let font = FontId::proportional(9.5);
+            let text_w = ui
+                .painter()
+                .layout_no_wrap(label.clone(), font.clone(), Color32::WHITE)
+                .size()
+                .x;
+            let (rect, response) =
+                ui.allocate_exact_size(Vec2::new(text_w + 13.0, 20.0), Sense::click());
+            let hovered = response.hovered();
+            if hovered {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            let painter = ui.painter();
+            painter.rect_filled(
+                rect,
+                CornerRadius::same(5),
+                if selected {
+                    GOLD
+                } else if hovered {
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 18)
+                } else {
+                    Color32::TRANSPARENT
+                },
+            );
+            if selected {
+                painter.rect_stroke(
+                    rect,
+                    CornerRadius::same(5),
+                    Stroke::new(1.0, GOLD),
+                    StrokeKind::Inside,
+                );
+            }
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                label,
+                font,
+                if selected {
+                    Color32::from_rgb(20, 15, 7)
+                } else if hovered {
+                    TEXT
+                } else {
+                    MUTED
+                },
             );
             if response.clicked() {
                 picked = Some(index);

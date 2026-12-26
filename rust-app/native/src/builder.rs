@@ -42,6 +42,21 @@ pub fn draw(app: &mut Shared, ui: &mut egui::Ui) {
     if app.add_level_open {
         add_level_modal(app, &ctx);
     }
+    if let Some(index) = app.unit_modal {
+        let valid = app.preview_variant.is_none()
+            && app
+                .level_ref()
+                .board
+                .get(index)
+                .map(|slot| slot.is_some())
+                .unwrap_or(false);
+        if !valid {
+            app.unit_modal = None;
+        }
+    }
+    if app.unit_modal.is_some() {
+        unit_modal(app, &ctx);
+    }
     drag_ghost(app, &ctx);
     if ctx.input(|i| i.pointer.any_released()) {
         app.finish_drag();
@@ -1567,367 +1582,100 @@ fn inspector_card(app: &mut Shared, ui: &mut Ui, height: f32) {
 }
 
 fn inspector(app: &mut Shared, ui: &mut Ui) {
-    let Some(index) = app.selected else {
-        ui.horizontal(|ui| {
-            section_bar(ui);
-            ui.label(RichText::new("DETALLE").font(bold(9.5)).color(MUTED));
-        });
-        ui.add_space(10.0);
-
-        let (empty, _) =
-            ui.allocate_exact_size(Vec2::new(ui.available_width(), 64.0), Sense::hover());
-        let painter = ui.painter();
-        painter.rect_filled(empty, CornerRadius::same(12), PANEL_2);
-        painter.rect_stroke(
-            empty,
-            CornerRadius::same(12),
-            Stroke::new(1.0, BORDER_SOFT),
-            StrokeKind::Inside,
-        );
-        painter.text(
-            Pos2::new(empty.left() + 14.0, empty.top() + 12.0),
-            Align2::LEFT_TOP,
-            "?",
-            FontId::proportional(17.0),
-            GOLD,
-        );
-        painter.text(
-            Pos2::new(empty.left() + 42.0, empty.top() + 13.0),
-            Align2::LEFT_TOP,
-            "Sin selección",
-            bold(11.5),
-            TEXT_SOFT,
-        );
-        painter.text(
-            Pos2::new(empty.left() + 42.0, empty.top() + 32.0),
-            Align2::LEFT_TOP,
-            "Haz clic en una unidad del tablero",
-            FontId::proportional(9.0),
-            MUTED,
-        );
-        ui.add_space(14.0);
-
-        let mut level_notes = app.level_ref().notes.clone();
-        ui.label(
-            RichText::new("Notas del nivel")
-                .font(bold(10.0))
-                .color(TEXT_SOFT),
-        );
-        ui.add_space(4.0);
-        Frame::new()
-            .fill(PANEL_2)
-            .stroke(Stroke::new(1.0, BORDER_SOFT))
-            .corner_radius(CornerRadius::same(12))
-            .inner_margin(Margin::symmetric(8, 6))
-            .show(ui, |ui| {
-                if ui
-                    .add(
-                        egui::TextEdit::multiline(&mut level_notes)
-                            .frame(egui::Frame::NONE)
-                            .desired_rows(3)
-                            .hint_text("Ej. Prioriza subir a nivel 8…")
-                            .desired_width(f32::INFINITY),
-                    )
-                    .changed()
-                {
-                    app.level_mut().notes = level_notes;
-                    app.mark_dirty();
-                }
-            });
-
-        ui.add_space(10.0);
-        let mut comp_notes = app.comp().notes.clone();
-        ui.label(
-            RichText::new("Notas generales")
-                .font(bold(10.0))
-                .color(TEXT_SOFT),
-        );
-        ui.add_space(4.0);
-        Frame::new()
-            .fill(PANEL_2)
-            .stroke(Stroke::new(1.0, BORDER_SOFT))
-            .corner_radius(CornerRadius::same(12))
-            .inner_margin(Margin::symmetric(8, 6))
-            .show(ui, |ui| {
-                if ui
-                    .add(
-                        egui::TextEdit::multiline(&mut comp_notes)
-                            .frame(egui::Frame::NONE)
-                            .desired_rows(3)
-                            .hint_text("Plan, augments, posicionamiento…")
-                            .desired_width(f32::INFINITY),
-                    )
-                    .changed()
-                {
-                    app.comp_mut().notes = comp_notes;
-                    app.mark_dirty();
-                }
-            });
-        return;
-    };
-
-    let Some(unit) = app
-        .level_ref()
-        .board
-        .get(index)
-        .and_then(|slot| slot.clone())
-    else {
-        return;
-    };
-    let Some(champ) = app.data.champion(&unit.champion_slug).cloned() else {
-        return;
-    };
-
     ui.horizontal(|ui| {
         section_bar(ui);
         ui.label(RichText::new("DETALLE").font(bold(9.5)).color(MUTED));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(
-                RichText::new(format!("{}g", champ.cost))
-                    .size(9.0)
-                    .color(cost_color(champ.cost)),
-            );
-        });
     });
-    ui.add_space(8.0);
+    ui.add_space(10.0);
 
-    ui.horizontal(|ui| {
-        let portrait = Rect::from_min_size(ui.cursor().min, Vec2::splat(54.0));
-        ui.allocate_space(Vec2::splat(54.0));
-        let painter = ui.painter();
-        painter.rect_filled(portrait, CornerRadius::same(9), cost_color(champ.cost));
-        if let Some(texture) = app.assets.champion(ui.ctx(), &champ.slug) {
-            painter.image(
-                texture.id(),
-                portrait.shrink(2.0),
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::WHITE,
-            );
-        }
-        draw_cost_badge(
-            &painter,
-            Rect::from_min_size(
-                portrait.left_top() + Vec2::new(3.0, 3.0),
-                Vec2::new(16.0, 15.0),
-            ),
-            champ.cost,
-        );
+    let (empty, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 64.0), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(empty, CornerRadius::same(12), PANEL_2);
+    painter.rect_stroke(
+        empty,
+        CornerRadius::same(12),
+        Stroke::new(1.0, BORDER_SOFT),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        Pos2::new(empty.left() + 14.0, empty.top() + 12.0),
+        Align2::LEFT_TOP,
+        "?",
+        FontId::proportional(17.0),
+        GOLD,
+    );
+    painter.text(
+        Pos2::new(empty.left() + 42.0, empty.top() + 13.0),
+        Align2::LEFT_TOP,
+        "Sin selección",
+        bold(11.5),
+        TEXT_SOFT,
+    );
+    painter.text(
+        Pos2::new(empty.left() + 42.0, empty.top() + 32.0),
+        Align2::LEFT_TOP,
+        "Haz clic en una unidad para configurarla",
+        FontId::proportional(9.0),
+        MUTED,
+    );
+    ui.add_space(14.0);
 
-        ui.add_space(6.0);
-        ui.vertical(|ui| {
-            ui.label(
-                RichText::new(format!("{}g", champ.cost))
-                    .size(9.5)
-                    .color(MUTED),
-            );
-            ui.label(RichText::new(&champ.name).font(bold(15.0)).color(TEXT));
-            ui.horizontal_wrapped(|ui| {
-                for trait_slug in &champ.traits {
-                    if let Some(tr) = app.data.trait_by_slug(trait_slug) {
-                        pill(ui, &tr.name, if tr.kind == "class" { BLUE } else { VIOLET });
-                    }
-                }
-            });
-        });
-    });
-
-    if let Some(unlock) = champ
-        .unlock
-        .clone()
-        .filter(|text| !text.trim().is_empty())
-    {
-        ui.add_space(8.0);
-        Frame::new()
-            .fill(alpha(GOLD, 14))
-            .stroke(Stroke::new(1.0, alpha(GOLD, 70)))
-            .corner_radius(CornerRadius::same(9))
-            .inner_margin(Margin::symmetric(9, 7))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
-                    draw_lock(ui.painter(), rect.center(), 12.0, GOLD, PANEL);
-                    ui.label(RichText::new("DESBLOQUEO").font(bold(9.0)).color(GOLD));
-                });
-                ui.add_space(2.0);
-                ui.label(RichText::new(unlock).size(10.0).color(TEXT_SOFT));
-            });
-    }
-
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Estrellas").size(10.0).color(MUTED));
-        for star in 1..=3u8 {
-            let selected = unit.star == star;
-            let label = star.to_string();
-            if chip(ui, &label, selected).clicked() {
-                app.set_star(star);
-            }
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ghost_button(ui, "Quitar").clicked() {
-                app.remove_unit(index);
+    let mut level_notes = app.level_ref().notes.clone();
+    ui.label(
+        RichText::new("Notas del nivel")
+            .font(bold(10.0))
+            .color(TEXT_SOFT),
+    );
+    ui.add_space(4.0);
+    Frame::new()
+        .fill(PANEL_2)
+        .stroke(Stroke::new(1.0, BORDER_SOFT))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(Margin::symmetric(8, 6))
+        .show(ui, |ui| {
+            if ui
+                .add(
+                    egui::TextEdit::multiline(&mut level_notes)
+                        .frame(egui::Frame::NONE)
+                        .desired_rows(3)
+                        .hint_text("Ej. Prioriza subir a nivel 8.")
+                        .desired_width(f32::INFINITY),
+                )
+                .changed()
+            {
+                app.level_mut().notes = level_notes;
+                app.mark_dirty();
             }
         });
-    });
 
-    ui.add_space(8.0);
-    ui.label(RichText::new("Items").size(10.0).color(MUTED));
-    ui.add_space(2.0);
-    for slot in 0..3 {
-        let item_slug = unit.items.get(slot).cloned();
-        match item_slug {
-            Some(slug) => {
-                let item_name = app
-                    .data
-                    .item(&slug)
-                    .map(|i| i.name.clone())
-                    .unwrap_or_else(|| slug.clone());
-                let (rect, response) =
-                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
-                let hovered = response.hovered();
-                let painter = ui.painter();
-                painter.rect_filled(
-                    rect,
-                    CornerRadius::same(7),
-                    if hovered { alpha(RED, 26) } else { PANEL_2 },
-                );
-                painter.rect_stroke(
-                    rect,
-                    CornerRadius::same(7),
-                    Stroke::new(
-                        1.0,
-                        if hovered {
-                            alpha(RED, 110)
-                        } else {
-                            BORDER_SOFT
-                        },
-                    ),
-                    StrokeKind::Inside,
-                );
-                if let Some(texture) = app.assets.item(ui.ctx(), &slug) {
-                    let icon = Rect::from_min_size(
-                        rect.left_center() + Vec2::new(4.0, -13.0),
-                        Vec2::splat(26.0),
-                    );
-                    painter.image(
-                        texture.id(),
-                        icon,
-                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                        Color32::WHITE,
-                    );
-                }
-                painter.text(
-                    rect.left_center() + Vec2::new(36.0, 0.0),
-                    Align2::LEFT_CENTER,
-                    clip_text(&item_name, 30),
-                    FontId::proportional(11.0),
-                    TEXT_SOFT,
-                );
-                painter.text(
-                    rect.right_center() + Vec2::new(-8.0, 0.0),
-                    Align2::RIGHT_CENTER,
-                    if hovered { "Quitar" } else { "×" },
-                    FontId::proportional(11.0),
-                    if hovered { RED } else { MUTED },
-                );
-                if response.clicked() {
-                    app.remove_item(index, slot);
-                }
-            }
-            None => {
-                let (rect, response) =
-                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
-                let hovered = response.hovered();
-                let painter = ui.painter();
-                painter.rect_filled(
-                    rect,
-                    CornerRadius::same(7),
-                    if hovered { CARD_ACTIVE } else { PANEL_2 },
-                );
-                painter.rect_stroke(
-                    rect,
-                    CornerRadius::same(7),
-                    Stroke::new(
-                        1.0,
-                        if hovered {
-                            alpha(GOLD, 90)
-                        } else {
-                            BORDER_SOFT
-                        },
-                    ),
-                    StrokeKind::Inside,
-                );
-                painter.text(
-                    rect.left_center() + Vec2::new(10.0, 0.0),
-                    Align2::LEFT_CENTER,
-                    "+  Añadir objeto",
-                    FontId::proportional(11.0),
-                    if hovered { GOLD_BRIGHT } else { MUTED },
-                );
-                if response.clicked() {
-                    app.picker_mode = PickerMode::Items;
-                }
-            }
-        }
-    }
-
-    ui.add_space(8.0);
-    ui.label(RichText::new("Recomendados").size(10.0).color(MUTED));
-    ui.add_space(2.0);
-    if champ.recommended.is_empty() {
-        ui.label(
-            RichText::new("Sin recomendaciones para este campeón.")
-                .size(10.0)
-                .color(MUTED_2),
-        );
-    } else {
-        ui.horizontal_wrapped(|ui| {
-            for slug in &champ.recommended {
-                let Some(item) = app.data.item(slug).cloned() else {
-                    continue;
-                };
-                let equipped = unit.items.iter().any(|s| s == slug);
-                let response = ui.add(
-                    egui::Button::new(
-                        RichText::new(clip_text(&item.name, 16))
-                            .size(10.0)
-                            .color(if equipped { GREEN } else { TEXT_SOFT }),
-                    )
-                    .fill(if equipped { alpha(GREEN, 22) } else { PANEL_2 })
-                    .stroke(Stroke::new(
-                        1.0,
-                        if equipped { alpha(GREEN, 90) } else { BORDER },
-                    ))
-                    .corner_radius(CornerRadius::same(6)),
-                );
-                if response.clicked() {
-                    app.equip_item(Some(index), slug);
-                }
-                if !item.description.is_empty() {
-                    response.on_hover_text(&item.description);
-                }
+    ui.add_space(10.0);
+    let mut comp_notes = app.comp().notes.clone();
+    ui.label(
+        RichText::new("Notas generales")
+            .font(bold(10.0))
+            .color(TEXT_SOFT),
+    );
+    ui.add_space(4.0);
+    Frame::new()
+        .fill(PANEL_2)
+        .stroke(Stroke::new(1.0, BORDER_SOFT))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(Margin::symmetric(8, 6))
+        .show(ui, |ui| {
+            if ui
+                .add(
+                    egui::TextEdit::multiline(&mut comp_notes)
+                        .frame(egui::Frame::NONE)
+                        .desired_rows(3)
+                        .hint_text("Plan, augments, posicionamiento.")
+                        .desired_width(f32::INFINITY),
+                )
+                .changed()
+            {
+                app.comp_mut().notes = comp_notes;
+                app.mark_dirty();
             }
         });
-    }
-
-    ui.add_space(8.0);
-    let mut note = unit.note.clone();
-    if ui
-        .add(
-            egui::TextEdit::multiline(&mut note)
-                .desired_rows(2)
-                .hint_text("Nota del campeón…")
-                .desired_width(f32::INFINITY),
-        )
-        .changed()
-    {
-        if let Some(slot) = app.level_mut().board.get_mut(index) {
-            if let Some(unit) = slot.as_mut() {
-                unit.note = note;
-            }
-        }
-        app.mark_dirty();
-    }
 }
 
 // ---------------------------------------------------------------- center
@@ -2444,6 +2192,444 @@ fn add_level_modal(app: &mut Shared, ctx: &egui::Context) {
     }
 }
 
+fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.unit_modal = None;
+        app.selected = None;
+        return;
+    }
+    let Some(index) = app.unit_modal else {
+        return;
+    };
+    let Some(unit) = app
+        .level_ref()
+        .board
+        .get(index)
+        .and_then(|slot| slot.clone())
+    else {
+        app.unit_modal = None;
+        return;
+    };
+    let Some(champ) = app.data.champion(&unit.champion_slug).cloned() else {
+        app.unit_modal = None;
+        return;
+    };
+
+    let frame = Frame::new()
+        .fill(PANEL_2)
+        .stroke(Stroke::new(1.0, alpha(GOLD, 70)))
+        .corner_radius(CornerRadius::same(16))
+        .inner_margin(Margin::symmetric(18, 16));
+
+    let mut close = false;
+
+    egui::Modal::new(egui::Id::new("unit_config_modal"))
+        .backdrop_color(Color32::from_black_alpha(150))
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(640.0);
+            // ---- Header
+            ui.horizontal(|ui| {
+                let (portrait, _) = ui.allocate_exact_size(Vec2::splat(54.0), Sense::hover());
+                let painter = ui.painter();
+                painter.rect_filled(portrait, CornerRadius::same(9), cost_color(champ.cost));
+                if let Some(texture) = app.assets.champion(ui.ctx(), &champ.slug) {
+                    painter.image(
+                        texture.id(),
+                        portrait.shrink(2.0),
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
+                draw_cost_badge(
+                    painter,
+                    Rect::from_min_size(
+                        portrait.left_top() + Vec2::new(3.0, 3.0),
+                        Vec2::new(16.0, 15.0),
+                    ),
+                    champ.cost,
+                );
+                ui.add_space(8.0);
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(format!("{}g", champ.cost)).size(9.5).color(MUTED));
+                    ui.label(RichText::new(&champ.name).font(bold(15.0)).color(TEXT));
+                    ui.horizontal_wrapped(|ui| {
+                        for trait_slug in &champ.traits {
+                            if let Some(tr) = app.data.trait_by_slug(trait_slug) {
+                                pill(
+                                    ui,
+                                    &tr.name,
+                                    if tr.kind == "class" { BLUE } else { VIOLET },
+                                );
+                            }
+                        }
+                    });
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("x").size(12.0).color(MUTED))
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::NONE)
+                                .min_size(Vec2::splat(22.0)),
+                        )
+                        .clicked()
+                    {
+                        close = true;
+                    }
+                });
+            });
+
+            if let Some(unlock) = champ.unlock.clone().filter(|text| !text.trim().is_empty()) {
+                ui.add_space(8.0);
+                Frame::new()
+                    .fill(alpha(GOLD, 14))
+                    .stroke(Stroke::new(1.0, alpha(GOLD, 70)))
+                    .corner_radius(CornerRadius::same(9))
+                    .inner_margin(Margin::symmetric(9, 7))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let (rect, _) =
+                                ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
+                            draw_lock(ui.painter(), rect.center(), 12.0, GOLD, PANEL);
+                            ui.label(RichText::new("DESBLOQUEO").font(bold(9.0)).color(GOLD));
+                        });
+                        ui.add_space(2.0);
+                        ui.label(RichText::new(unlock).size(10.0).color(TEXT_SOFT));
+                    });
+            }
+
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Estrellas").size(10.0).color(MUTED));
+                for star in 1..=3u8 {
+                    if chip(ui, &star.to_string(), unit.star == star).clicked() {
+                        app.set_star(star);
+                    }
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ghost_button(ui, "Quitar del tablero").clicked() {
+                        app.remove_unit(index);
+                        close = true;
+                    }
+                });
+            });
+
+            ui.add_space(10.0);
+            ui.label(RichText::new("OBJETOS").font(bold(9.0)).color(MUTED));
+            ui.add_space(5.0);
+            for slot in 0..3 {
+                let current = unit.items.get(slot).cloned();
+                match current {
+                    Some(slug) => {
+                        let radiant = crate::data::is_radiant_item(&slug);
+                        let base = crate::data::item_base(&slug).to_string();
+                        let label = app.data.item_label(&slug);
+                        let (rect, _) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), 38.0),
+                            Sense::hover(),
+                        );
+                        {
+                            let painter = ui.painter();
+                            painter.rect_filled(
+                                rect,
+                                CornerRadius::same(9),
+                                if radiant {
+                                    alpha(GOLD, 22)
+                                } else {
+                                    Color32::from_rgb(16, 20, 27)
+                                },
+                            );
+                            painter.rect_stroke(
+                                rect,
+                                CornerRadius::same(9),
+                                Stroke::new(
+                                    1.0,
+                                    if radiant {
+                                        alpha(GOLD_BRIGHT, 140)
+                                    } else {
+                                        BORDER_SOFT
+                                    },
+                                ),
+                                StrokeKind::Inside,
+                            );
+                            let icon_rect = Rect::from_min_size(
+                                Pos2::new(rect.left() + 6.0, rect.center().y - 13.0),
+                                Vec2::splat(26.0),
+                            );
+                            if let Some(texture) = app.assets.item(ui.ctx(), &base) {
+                                painter.image(
+                                    texture.id(),
+                                    icon_rect,
+                                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                    if radiant {
+                                        Color32::from_rgb(255, 244, 214)
+                                    } else {
+                                        Color32::WHITE
+                                    },
+                                );
+                            }
+                            if radiant {
+                                painter.rect_stroke(
+                                    icon_rect,
+                                    CornerRadius::same(3),
+                                    Stroke::new(1.4, GOLD_BRIGHT),
+                                    StrokeKind::Inside,
+                                );
+                            }
+                            painter.text(
+                                Pos2::new(rect.left() + 40.0, rect.center().y),
+                                Align2::LEFT_CENTER,
+                                clip_text(&label, 34),
+                                FontId::proportional(11.0),
+                                if radiant { GOLD_BRIGHT } else { TEXT_SOFT },
+                            );
+                        }
+                        let mut removed = false;
+                        let can_radiant = app.data.can_be_radiant(&base);
+                        let remove_rect = Rect::from_min_size(
+                            Pos2::new(rect.right() - 60.0, rect.center().y - 11.0),
+                            Vec2::new(54.0, 22.0),
+                        );
+                        if ui
+                            .put(
+                                remove_rect,
+                                egui::Button::new(RichText::new("Quitar").size(9.5).color(RED))
+                                    .fill(Color32::TRANSPARENT)
+                                    .stroke(Stroke::NONE),
+                            )
+                            .clicked()
+                        {
+                            removed = true;
+                        }
+                        if can_radiant {
+                            let toggle_rect = Rect::from_min_size(
+                                Pos2::new(rect.right() - 146.0, rect.center().y - 11.0),
+                                Vec2::new(80.0, 22.0),
+                            );
+                            let toggle = egui::Button::new(
+                                RichText::new("Radiante")
+                                    .size(9.5)
+                                    .color(if radiant { GOLD_DEEP } else { GOLD }),
+                            )
+                            .fill(if radiant { GOLD } else { PANEL_3 })
+                            .stroke(Stroke::new(
+                                1.0,
+                                if radiant { GOLD } else { alpha(GOLD, 90) },
+                            ))
+                            .corner_radius(CornerRadius::same(7));
+                            if ui.put(toggle_rect, toggle).clicked() {
+                                app.toggle_radiant(index, slot);
+                            }
+                        }
+                        if removed {
+                            app.remove_item(index, slot);
+                        }
+                    }
+                    None => {
+                        let (rect, _) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), 38.0),
+                            Sense::hover(),
+                        );
+                        let painter = ui.painter();
+                        painter.rect_filled(
+                            rect,
+                            CornerRadius::same(9),
+                            Color32::from_rgb(16, 20, 27),
+                        );
+                        painter.rect_stroke(
+                            rect,
+                            CornerRadius::same(9),
+                            Stroke::new(1.0, BORDER_SOFT),
+                            StrokeKind::Inside,
+                        );
+                        painter.text(
+                            Pos2::new(rect.left() + 12.0, rect.center().y),
+                            Align2::LEFT_CENTER,
+                            format!("Objeto {} · vacío", slot + 1),
+                            FontId::proportional(10.0),
+                            MUTED_2,
+                        );
+                    }
+                }
+                ui.add_space(4.0);
+            }
+            ui.label(
+                RichText::new(
+                    "Los objetos normales se pueden repetir (hasta 3 veces). Los artefactos y los radiantos no.",
+                )
+                .size(9.0)
+                .color(MUTED_2),
+            );
+
+            ui.add_space(10.0);
+            ui.label(RichText::new("AÑADIR OBJETO").font(bold(9.0)).color(MUTED));
+            ui.add_space(5.0);
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.unit_item_search)
+                        .hint_text("Buscar objeto…")
+                        .desired_width(220.0),
+                );
+                let categories = [
+                    ("completed", "Completos"),
+                    ("component", "Componentes"),
+                    ("artifact", "Artefactos"),
+                    ("emblem", "Emblemas"),
+                ];
+                for (value, label) in categories {
+                    if chip(ui, label, app.unit_item_category == value).clicked() {
+                        app.unit_item_category = value.to_string();
+                    }
+                }
+            });
+            ui.add_space(6.0);
+            let query = app.unit_item_search.trim().to_lowercase();
+            let category = app.unit_item_category.clone();
+            let mut list: Vec<&'static crate::data::Item> = app
+                .data
+                .items
+                .iter()
+                .filter(|item| item.category == category)
+                .filter(|item| {
+                    query.is_empty()
+                        || item.name.to_lowercase().contains(&query)
+                        || item.description.to_lowercase().contains(&query)
+                })
+                .collect();
+            list.sort_by(|a, b| a.name.cmp(&b.name));
+            let mut pick: Option<String> = None;
+            egui::ScrollArea::vertical()
+                .id_salt("unit_modal_items")
+                .max_height(150.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    if list.is_empty() {
+                        ui.label(RichText::new("Sin objetos").size(10.0).color(MUTED_2));
+                    }
+                    for item in list {
+                        let (row, response) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), 28.0),
+                            Sense::click(),
+                        );
+                        let hovered = response.hovered();
+                        let painter = ui.painter();
+                        painter.rect_filled(
+                            row,
+                            CornerRadius::same(7),
+                            if hovered {
+                                PANEL_3
+                            } else {
+                                Color32::from_rgb(16, 20, 27)
+                            },
+                        );
+                        painter.rect_stroke(
+                            row,
+                            CornerRadius::same(7),
+                            Stroke::new(
+                                1.0,
+                                if hovered {
+                                    alpha(GOLD, 80)
+                                } else {
+                                    BORDER_SOFT
+                                },
+                            ),
+                            StrokeKind::Inside,
+                        );
+                        let icon_rect = Rect::from_min_size(
+                            Pos2::new(row.left() + 5.0, row.center().y - 10.0),
+                            Vec2::splat(20.0),
+                        );
+                        if let Some(texture) = app.assets.item(ui.ctx(), &item.slug) {
+                            painter.image(
+                                texture.id(),
+                                icon_rect,
+                                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                Color32::WHITE,
+                            );
+                        }
+                        painter.text(
+                            Pos2::new(row.left() + 32.0, row.center().y),
+                            Align2::LEFT_CENTER,
+                            &item.name,
+                            FontId::proportional(10.5),
+                            if hovered { TEXT } else { TEXT_SOFT },
+                        );
+                        if response.clicked() {
+                            pick = Some(item.slug.clone());
+                        }
+                        if !item.description.is_empty() {
+                            response.on_hover_text(item.description.clone());
+                        }
+                        ui.add_space(2.0);
+                    }
+                });
+            if let Some(slug) = pick {
+                app.equip_item(Some(index), &slug);
+            }
+
+            if !champ.recommended.is_empty() {
+                ui.add_space(8.0);
+                ui.label(RichText::new("Recomendados").size(9.5).color(MUTED));
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    for slug in &champ.recommended {
+                        let Some(item) = app.data.item(slug) else {
+                            continue;
+                        };
+                        let equipped = unit
+                            .items
+                            .iter()
+                            .any(|entry| crate::data::item_base(entry) == slug.as_str());
+                        let response = ui.add(
+                            egui::Button::new(
+                                RichText::new(clip_text(&item.name, 20))
+                                    .size(9.5)
+                                    .color(if equipped { GREEN } else { TEXT_SOFT }),
+                            )
+                            .fill(if equipped { alpha(GREEN, 22) } else { PANEL_3 })
+                            .stroke(Stroke::new(
+                                1.0,
+                                if equipped { alpha(GREEN, 90) } else { BORDER },
+                            ))
+                            .corner_radius(CornerRadius::same(7)),
+                        );
+                        if response.clicked() {
+                            let slug = slug.clone();
+                            app.equip_item(Some(index), &slug);
+                        }
+                    }
+                });
+            }
+
+            ui.add_space(8.0);
+            ui.label(RichText::new("Nota del campeón").size(9.5).color(MUTED));
+            ui.add_space(4.0);
+            let mut note = unit.note.clone();
+            if ui
+                .add(
+                    egui::TextEdit::multiline(&mut note)
+                        .desired_rows(2)
+                        .hint_text("Nota del campeón…")
+                        .desired_width(f32::INFINITY),
+                )
+                .changed()
+            {
+                if let Some(slot) = app.level_mut().board.get_mut(index) {
+                    if let Some(unit) = slot.as_mut() {
+                        unit.note = note;
+                    }
+                }
+                app.mark_dirty();
+            }
+        });
+
+    if close {
+        app.unit_modal = None;
+        app.selected = None;
+    }
+}
+
 fn level_rail(app: &mut Shared, ui: &mut Ui, rect: Rect) {
     let level_count = app.comp().levels.len().max(1);
     let level_index = app.level_index.min(level_count - 1);
@@ -2457,6 +2643,27 @@ fn level_rail(app: &mut Shared, ui: &mut Ui, rect: Rect) {
         .map(|variant| (variant.name.clone(), variant.swaps.len()))
         .collect();
     let preview = app.preview_variant;
+    let board_units: Vec<String> = app.comp().levels[level_index]
+        .board
+        .iter()
+        .flatten()
+        .map(|unit| unit.champion_slug.clone())
+        .collect();
+    let main_units: Vec<(String, bool)> =
+        board_units.iter().map(|slug| (slug.clone(), false)).collect();
+    let variant_units: Vec<Vec<(String, bool)>> = app.comp().levels[level_index]
+        .variants
+        .iter()
+        .map(|variant| {
+            board_units
+                .iter()
+                .map(|slug| match variant.swaps.iter().find(|swap| &swap.from == slug) {
+                    Some(swap) => (swap.to.clone(), true),
+                    None => (slug.clone(), false),
+                })
+                .collect()
+        })
+        .collect();
 
     let mut choice: Option<Option<usize>> = None;
     let mut remove_variant: Option<usize> = None;
@@ -2510,72 +2717,59 @@ fn level_rail(app: &mut Shared, ui: &mut Ui, rect: Rect) {
                         }
                     });
                     ui.add_space(6.0);
+                    ui.label(RichText::new("FASE").font(bold(7.5)).color(MUTED_2));
+                    ui.add_space(3.0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+                        let options = ["2-1", "2-5", "3-2", "3-5", "4-2", "5-1", "6-1"];
+                        let current = level_up.trim().to_string();
+                        let mut chosen_stage: Option<String> = None;
+                        if !current.is_empty() && !options.contains(&current.as_str()) {
+                            let _ = chip(ui, &current, true);
+                        }
+                        for option in options {
+                            let selected = current == option;
+                            if chip(ui, option, selected).clicked() && !selected {
+                                chosen_stage = Some(option.to_string());
+                            }
+                        }
+                        if let Some(stage) = chosen_stage {
+                            app.level_mut().level_up = stage;
+                            app.mark_dirty();
+                        }
+                    });
+                    ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new("FASE").font(bold(7.5)).color(MUTED_2));
-                            ui.add_space(2.0);
-                            Frame::new()
-                                .fill(INPUT)
-                                .stroke(Stroke::new(1.0, BORDER))
-                                .corner_radius(CornerRadius::same(8))
-                                .inner_margin(Margin::symmetric(7, 5))
-                                .show(ui, |ui| {
-                                    let mut value = level_up.clone();
-                                    let edit = ui.add(
-                                        egui::TextEdit::singleline(&mut value)
-                                            .id_salt("rail_level_up")
-                                            .font(bold(11.0))
-                                            .text_color(TEXT)
-                                            .frame(egui::Frame::NONE)
-                                            .margin(Margin::symmetric(0, 0))
-                                            .desired_width(44.0)
-                                            .hint_text("2-1"),
-                                    );
-                                    if edit.changed() {
-                                        let cleaned: String = value
-                                            .trim()
-                                            .chars()
-                                            .filter(|c| c.is_ascii_digit() || *c == '-')
-                                            .take(5)
-                                            .collect();
-                                        app.level_mut().level_up = cleaned;
-                                        app.mark_dirty();
-                                    }
-                                });
-                        });
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new("REROLLS").font(bold(7.5)).color(MUTED_2));
-                            ui.add_space(2.0);
-                            Frame::new()
-                                .fill(INPUT)
-                                .stroke(Stroke::new(1.0, BORDER))
-                                .corner_radius(CornerRadius::same(8))
-                                .inner_margin(Margin::symmetric(7, 5))
-                                .show(ui, |ui| {
-                                    let mut value = rerolls.clone();
-                                    let edit = ui.add(
-                                        egui::TextEdit::singleline(&mut value)
-                                            .id_salt("rail_rerolls")
-                                            .font(bold(11.0))
-                                            .text_color(TEXT)
-                                            .frame(egui::Frame::NONE)
-                                            .margin(Margin::symmetric(0, 0))
-                                            .desired_width(34.0)
-                                            .hint_text("0"),
-                                    );
-                                    if edit.changed() {
-                                        let cleaned: String = value
-                                            .trim()
-                                            .chars()
-                                            .filter(|c| c.is_ascii_digit() || *c == '.')
-                                            .take(4)
-                                            .collect();
-                                        app.level_mut().rerolls = cleaned;
-                                        app.mark_dirty();
-                                    }
-                                });
-                        });
+                        ui.label(RichText::new("REROLLS").font(bold(7.5)).color(MUTED_2));
+                        ui.add_space(4.0);
+                        Frame::new()
+                            .fill(INPUT)
+                            .stroke(Stroke::new(1.0, BORDER))
+                            .corner_radius(CornerRadius::same(7))
+                            .inner_margin(Margin::symmetric(6, 3))
+                            .show(ui, |ui| {
+                                let mut value = rerolls.clone();
+                                let edit = ui.add(
+                                    egui::TextEdit::singleline(&mut value)
+                                        .id_salt("rail_rerolls")
+                                        .font(bold(10.0))
+                                        .text_color(TEXT)
+                                        .frame(egui::Frame::NONE)
+                                        .margin(Margin::symmetric(0, 0))
+                                        .desired_width(34.0)
+                                        .hint_text("0"),
+                                );
+                                if edit.changed() {
+                                    let cleaned: String = value
+                                        .trim()
+                                        .chars()
+                                        .filter(|c| c.is_ascii_digit() || *c == '.')
+                                        .take(4)
+                                        .collect();
+                                    app.level_mut().rerolls = cleaned;
+                                    app.mark_dirty();
+                                }
+                            });
                     });
                 });
 
@@ -2586,91 +2780,42 @@ fn level_rail(app: &mut Shared, ui: &mut Ui, rect: Rect) {
             });
             ui.add_space(6.0);
 
-            let width = ui.available_width();
-            let row = |ui: &mut Ui, label: &str, detail: &str, selected: bool| -> Response {
-                let (row_rect, response) =
-                    ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
-                let hovered = response.hovered();
-                let painter = ui.painter();
-                painter.rect_filled(
-                    row_rect,
-                    CornerRadius::same(9),
-                    if selected {
-                        alpha(GOLD, 20)
-                    } else if hovered {
-                        PANEL_3
-                    } else {
-                        Color32::from_rgb(16, 20, 27)
-                    },
-                );
-                painter.rect_stroke(
-                    row_rect,
-                    CornerRadius::same(9),
-                    Stroke::new(
-                        1.0,
-                        if selected {
-                            alpha(GOLD, 110)
-                        } else if hovered {
-                            alpha(GOLD, 50)
-                        } else {
-                            BORDER_SOFT
-                        },
-                    ),
-                    StrokeKind::Inside,
-                );
-                let dot = Pos2::new(row_rect.left() + 13.0, row_rect.center().y);
-                if selected {
-                    painter.circle_filled(dot, 4.0, GOLD);
-                    painter.circle_filled(dot, 1.6, GOLD_DEEP);
-                } else {
-                    painter.circle_stroke(
-                        dot,
-                        3.6,
-                        Stroke::new(1.3, if hovered { TEXT_SOFT } else { MUTED }),
-                    );
-                }
-                painter.text(
-                    Pos2::new(row_rect.left() + 24.0, row_rect.center().y),
-                    Align2::LEFT_CENTER,
-                    label,
-                    bold(10.0),
-                    if selected {
-                        GOLD_BRIGHT
-                    } else if hovered {
-                        TEXT
-                    } else {
-                        TEXT_SOFT
-                    },
-                );
-                if !detail.is_empty() {
-                    painter.text(
-                        Pos2::new(row_rect.right() - 9.0, row_rect.center().y),
-                        Align2::RIGHT_CENTER,
-                        detail,
-                        FontId::proportional(8.5),
-                        MUTED_2,
-                    );
-                }
-                response
-            };
-
-            if row(ui, "Compo main", "", preview.is_none()).clicked() {
+            if rail_comp_card(
+                ui,
+                &mut app.assets,
+                &app.data,
+                "Compo main",
+                &format!("{} / 10", main_units.len()),
+                &main_units,
+                preview.is_none(),
+            )
+            .clicked()
+            {
                 choice = Some(None);
             }
-            ui.add_space(4.0);
+            ui.add_space(5.0);
             for (variant_index, (name, swaps)) in variants.iter().enumerate() {
                 let detail = if *swaps == 1 {
                     "1 cambio".to_string()
                 } else {
                     format!("{swaps} cambios")
                 };
-                let response = row(ui, name, &detail, preview == Some(variant_index));
+                let response = rail_comp_card(
+                    ui,
+                    &mut app.assets,
+                    &app.data,
+                    name,
+                    &detail,
+                    &variant_units[variant_index],
+                    preview == Some(variant_index),
+                );
                 if response.clicked() {
                     choice = Some(Some(variant_index));
                 } else if response.secondary_clicked() {
                     remove_variant = Some(variant_index);
                 }
-                ui.add_space(4.0);
+                response.on_hover_text("Clic para ver esta variante · clic derecho para eliminarla");
+                ui.add_space(5.0);
             }
 
             if units == 0 {
@@ -2681,8 +2826,10 @@ fn level_rail(app: &mut Shared, ui: &mut Ui, rect: Rect) {
                         .color(MUTED_2),
                 );
             } else if variants.len() < 3 {
-                let (row_rect, response) =
-                    ui.allocate_exact_size(Vec2::new(width, 28.0), Sense::click());
+                let (row_rect, response) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width(), 30.0),
+                    Sense::click(),
+                );
                 let hovered = response.hovered();
                 let painter = ui.painter();
                 painter.rect_filled(
@@ -2735,6 +2882,118 @@ fn level_rail(app: &mut Shared, ui: &mut Ui, rect: Rect) {
         };
         app.selected = None;
     }
+}
+
+fn rail_comp_card(
+    ui: &mut Ui,
+    assets: &mut crate::assets::Assets,
+    data: &crate::data::Data,
+    label: &str,
+    detail: &str,
+    units: &[(String, bool)],
+    selected: bool,
+) -> Response {
+    let width = ui.available_width();
+    let height = 58.0;
+    let (card_rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+    let hovered = response.hovered();
+    let painter = ui.painter();
+    painter.rect_filled(
+        card_rect,
+        CornerRadius::same(10),
+        if selected {
+            alpha(GOLD, 20)
+        } else if hovered {
+            PANEL_3
+        } else {
+            Color32::from_rgb(16, 20, 27)
+        },
+    );
+    painter.rect_stroke(
+        card_rect,
+        CornerRadius::same(10),
+        Stroke::new(
+            1.0,
+            if selected {
+                alpha(GOLD, 130)
+            } else if hovered {
+                alpha(GOLD, 70)
+            } else {
+                BORDER_SOFT
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    let dot = Pos2::new(card_rect.left() + 14.0, card_rect.top() + 16.0);
+    if selected {
+        painter.circle_filled(dot, 4.0, GOLD);
+        painter.circle_filled(dot, 1.6, GOLD_DEEP);
+    } else {
+        painter.circle_stroke(
+            dot,
+            3.6,
+            Stroke::new(1.3, if hovered { TEXT_SOFT } else { MUTED }),
+        );
+    }
+    painter.text(
+        Pos2::new(card_rect.left() + 25.0, card_rect.top() + 16.0),
+        Align2::LEFT_CENTER,
+        label,
+        bold(10.0),
+        if selected {
+            GOLD_BRIGHT
+        } else if hovered {
+            TEXT
+        } else {
+            TEXT_SOFT
+        },
+    );
+    if !detail.is_empty() {
+        painter.text(
+            Pos2::new(card_rect.right() - 10.0, card_rect.top() + 16.0),
+            Align2::RIGHT_CENTER,
+            detail,
+            FontId::proportional(8.5),
+            MUTED_2,
+        );
+    }
+    if units.is_empty() {
+        painter.text(
+            Pos2::new(card_rect.left() + 12.0, card_rect.top() + 40.0),
+            Align2::LEFT_CENTER,
+            "Sin campeones",
+            FontId::proportional(8.5),
+            MUTED_2,
+        );
+    } else {
+        let mut x = card_rect.left() + 9.0;
+        let top = card_rect.top() + 30.0;
+        for (slug, swapped) in units.iter().take(9) {
+            let icon = Rect::from_min_size(Pos2::new(x, top), Vec2::new(22.0, 19.0));
+            let cost = data.champion(slug).map(|champion| champion.cost).unwrap_or(1);
+            let coil = cost_color(cost);
+            crate::hex::fill(painter, icon, alpha(coil, 55));
+            if let Some(texture) = assets.champion(ui.ctx(), slug) {
+                crate::hex::image(painter, texture.id(), icon, 1.07, Color32::WHITE);
+            } else {
+                crate::hex::fill(painter, icon, coil);
+            }
+            crate::hex::stroke(
+                painter,
+                icon,
+                Stroke::new(
+                    if *swapped { 1.7 } else { 1.0 },
+                    if *swapped {
+                        GOLD_BRIGHT
+                    } else {
+                        alpha(coil, 210)
+                    },
+                ),
+            );
+            x += 21.0;
+        }
+    }
+    response
 }
 
 fn unit_meter(ui: &Ui, rect: Rect, units: usize) {
@@ -2874,6 +3133,9 @@ fn board_area(app: &mut Shared, ui: &Ui, grid: &crate::hex::HexGrid) {
         }
         if response.clicked() {
             app.selected = Some(index);
+            if app.preview_variant.is_none() {
+                app.open_unit_modal(index);
+            }
         }
         if response.secondary_clicked() {
             if app.preview_variant.is_some() {
@@ -3027,15 +3289,29 @@ fn draw_unit_cell(
         for slug in unit.items.iter().take(3) {
             let icon_rect =
                 Rect::from_min_size(Pos2::new(x, group.top() + pad.y), Vec2::splat(icon));
-            if let Some(texture) = app.assets.item(ui.ctx(), slug) {
+            let base = crate::data::item_base(slug);
+            let radiant = crate::data::is_radiant_item(slug);
+            if let Some(texture) = app.assets.item(ui.ctx(), base) {
                 painter.image(
                     texture.id(),
                     icon_rect,
                     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
+                    if radiant {
+                        Color32::from_rgb(255, 244, 214)
+                    } else {
+                        Color32::WHITE
+                    },
                 );
             } else {
                 painter.rect_filled(icon_rect, CornerRadius::same(2), PANEL_3);
+            }
+            if radiant {
+                painter.rect_stroke(
+                    icon_rect,
+                    CornerRadius::same(2),
+                    Stroke::new(1.4, GOLD_BRIGHT),
+                    StrokeKind::Inside,
+                );
             }
             x += icon + gap;
         }
@@ -3861,9 +4137,9 @@ fn toast(app: &mut Shared, ctx: &egui::Context) {
     let message = toast.text.clone();
     let error = toast.error;
     egui::Area::new(egui::Id::new("toast"))
-        .anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -18.0))
+        .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 62.0))
         .interactable(false)
-        .order(egui::Order::Foreground)
+        .order(egui::Order::Tooltip)
         .show(ctx, |ui| {
             Frame::new()
                 .fill(Color32::from_rgba_unmultiplied(16, 20, 27, 245))
@@ -3878,11 +4154,14 @@ fn toast(app: &mut Shared, ctx: &egui::Context) {
                 .corner_radius(CornerRadius::same(8))
                 .inner_margin(Margin::symmetric(12, 7))
                 .show(ui, |ui| {
-                    ui.label(RichText::new(message).size(11.5).color(if error {
-                        RED
-                    } else {
-                        TEXT
-                    }));
+                    ui.add(
+                        egui::Label::new(RichText::new(message).size(11.5).color(if error {
+                            RED
+                        } else {
+                            TEXT
+                        }))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                    );
                 });
         });
 }

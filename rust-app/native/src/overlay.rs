@@ -300,12 +300,27 @@ fn draw_cell(
         let mut x = right - total;
         for slug in unit.items.iter().take(3) {
             let icon_rect = Rect::from_min_size(Pos2::new(x, bottom - icon), Vec2::splat(icon));
-            if let Some(texture) = app.assets.item(ui.ctx(), slug) {
+            let base = crate::data::item_base(slug);
+            let radiant = crate::data::is_radiant_item(slug);
+            if let Some(texture) = app.assets.item(ui.ctx(), base) {
+                let color = if radiant {
+                    Color32::from_rgba_unmultiplied(255, 244, 214, (255.0 * opacity) as u8)
+                } else {
+                    tint
+                };
                 painter.image(
                     texture.id(),
                     icon_rect,
                     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    tint,
+                    color,
+                );
+            }
+            if radiant {
+                painter.rect_stroke(
+                    icon_rect,
+                    CornerRadius::same(2),
+                    Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 216, 120, (230.0 * opacity) as u8)),
+                    StrokeKind::Inside,
                 );
             }
             x += icon + gap;
@@ -336,11 +351,7 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
     let equipped: Vec<(String, String)> = unit
         .items
         .iter()
-        .filter_map(|slug| {
-            app.data
-                .item(slug)
-                .map(|i| (i.slug.clone(), i.name.clone()))
-        })
+        .map(|slug| (slug.clone(), app.data.item_label(slug)))
         .collect();
     let traits: Vec<(String, String, String)> = champ
         .traits
@@ -458,7 +469,10 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
                         );
                     } else {
                         for (slug, name) in &recommended {
-                            let is_equipped = unit.items.iter().any(|s| s == slug);
+                            let is_equipped = unit
+                                .items
+                                .iter()
+                                .any(|s| crate::data::item_base(s) == slug.as_str());
                             item_row(ui, app, slug, name, is_equipped);
                         }
                     }
@@ -510,7 +524,9 @@ fn item_row(ui: &mut Ui, app: &mut Shared, slug: &str, name: &str, equipped: boo
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 14.0), Sense::hover());
     let painter = ui.painter();
-    if let Some(texture) = app.assets.item(ui.ctx(), slug) {
+    let base = crate::data::item_base(slug);
+    let radiant = crate::data::is_radiant_item(slug);
+    if let Some(texture) = app.assets.item(ui.ctx(), base) {
         painter.image(
             texture.id(),
             Rect::from_min_size(rect.left_center() + Vec2::new(0.0, -6.5), Vec2::splat(13.0)),
@@ -518,12 +534,20 @@ fn item_row(ui: &mut Ui, app: &mut Shared, slug: &str, name: &str, equipped: boo
             Color32::WHITE,
         );
     }
+    if radiant {
+        painter.rect_stroke(
+            Rect::from_min_size(rect.left_center() + Vec2::new(0.0, -6.5), Vec2::splat(13.0)),
+            CornerRadius::same(2),
+            Stroke::new(1.0, GOLD_BRIGHT),
+            StrokeKind::Inside,
+        );
+    }
     painter.text(
         rect.left_center() + Vec2::new(17.0, 0.0),
         Align2::LEFT_CENTER,
         name,
         FontId::proportional(9.0),
-        TEXT_SOFT,
+        if radiant { GOLD_BRIGHT } else { TEXT_SOFT },
     );
     if equipped {
         painter.text(

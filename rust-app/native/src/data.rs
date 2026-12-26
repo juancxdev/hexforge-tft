@@ -63,6 +63,21 @@ pub struct Item {
     pub builds_from: Vec<String>,
 }
 
+/// Radiant items are stored as `radiant:<base-slug>` inside the unit's item list.
+pub const RADIANT_PREFIX: &str = "radiant:";
+
+pub fn is_radiant_item(slug: &str) -> bool {
+    slug.starts_with(RADIANT_PREFIX)
+}
+
+pub fn item_base(slug: &str) -> &str {
+    slug.strip_prefix(RADIANT_PREFIX).unwrap_or(slug)
+}
+
+pub fn radiant_item(base: &str) -> String {
+    format!("{RADIANT_PREFIX}{base}")
+}
+
 impl Data {
     pub fn get() -> &'static Data {
         static D: OnceLock<Data> = OnceLock::new();
@@ -82,6 +97,27 @@ impl Data {
 
     pub fn trait_by_slug(&self, slug: &str) -> Option<&Trait> {
         self.traits.iter().find(|t| t.slug == slug)
+    }
+
+    /// Item lookup that ignores the radiant prefix.
+    pub fn item_any(&self, slug: &str) -> Option<&Item> {
+        self.item(item_base(slug))
+    }
+
+    /// Normal completed/component items can be upgraded to their Radiant version.
+    pub fn can_be_radiant(&self, slug: &str) -> bool {
+        match self.item(item_base(slug)) {
+            Some(item) => item.category == "completed" || item.category == "component",
+            None => false,
+        }
+    }
+
+    pub fn item_label(&self, slug: &str) -> String {
+        match self.item(item_base(slug)) {
+            Some(item) if is_radiant_item(slug) => format!("Radiante · {}", item.name),
+            Some(item) => item.name.clone(),
+            None => slug.to_string(),
+        }
     }
 
     pub fn champion_by_planner(&self, code: &str) -> Option<&Champion> {

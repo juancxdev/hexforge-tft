@@ -1,5 +1,5 @@
 use crate::assets::Assets;
-use crate::data::Data;
+use crate::data::{self, Data};
 use crate::model::{self, Comp, CompLevel, LevelVariant, State, Unit, VariantSwap};
 use std::collections::HashSet;
 use std::time::Instant;
@@ -32,6 +32,10 @@ pub struct Shared {
     pub preview_variant: Option<usize>,
     pub overlay_open: bool,
     pub selected: Option<usize>,
+    /// Cell of the board unit open in the configuration modal.
+    pub unit_modal: Option<usize>,
+    pub unit_item_search: String,
+    pub unit_item_category: String,
     pub picker_mode: PickerMode,
     pub search: String,
     pub cost_filter: Option<u8>,
@@ -88,6 +92,9 @@ impl Shared {
             preview_variant: None,
             overlay_open: std::env::var_os("HEXFORGE_SHOW_OVERLAY").is_some(),
             selected: None,
+            unit_modal: None,
+            unit_item_search: String::new(),
+            unit_item_category: "completed".to_string(),
             picker_mode: PickerMode::Champions,
             search: String::new(),
             cost_filter: None,
@@ -188,6 +195,7 @@ impl Shared {
             self.level_index = index;
             self.selected = None;
             self.preview_variant = None;
+            self.unit_modal = None;
         }
     }
 
@@ -236,6 +244,7 @@ impl Shared {
             .unwrap_or(0);
         self.selected = None;
         self.preview_variant = None;
+        self.unit_modal = None;
         self.mark_dirty();
         self.toast(format!("Nivel {level} añadido"), false);
     }
@@ -254,6 +263,7 @@ impl Shared {
         self.level_index = self.level_index.min(len - 1);
         self.selected = None;
         self.preview_variant = None;
+        self.unit_modal = None;
         self.mark_dirty();
         self.toast(format!("Nivel {number} eliminado"), false);
     }
@@ -286,6 +296,7 @@ impl Shared {
         });
         self.preview_variant = Some(count);
         self.selected = None;
+        self.unit_modal = None;
         self.mark_dirty();
         self.toast(
             "Variante añadida: elige una unidad del tablero y luego un campeón del banco para reemplazarla",
@@ -373,6 +384,22 @@ impl Shared {
         }
     }
 
+    pub fn open_unit_modal(&mut self, index: usize) {
+        if self
+            .level_ref()
+            .board
+            .get(index)
+            .map(|slot| slot.is_none())
+            .unwrap_or(true)
+        {
+            return;
+        }
+        self.selected = Some(index);
+        self.unit_modal = Some(index);
+        self.unit_item_search.clear();
+        self.unit_item_category = "completed".to_string();
+    }
+
     /// Drops an in-progress inline rename and restores the stored name.
     fn cancel_rename(&mut self) {
         if self.renaming {
@@ -393,6 +420,7 @@ impl Shared {
         self.drag = None;
         self.expanded_trait = None;
         self.preview_variant = None;
+        self.unit_modal = None;
         self.add_level_open = false;
         self.level_index = 0;
         let comp_id = self.state.comps[index].id.clone();
@@ -406,6 +434,7 @@ impl Shared {
         self.active = self.state.comps.len() - 1;
         self.level_index = 0;
         self.preview_variant = None;
+        self.unit_modal = None;
         self.selected = None;
         self.mark_dirty();
         self.toast("Composición creada", false);
@@ -528,7 +557,8 @@ impl Shared {
     }
 
     pub fn equip_item(&mut self, cell: Option<usize>, slug: &str) {
-        let Some(item) = self.data.item(slug) else {
+        let base = data::item_base(slug);
+        let Some(item) = self.data.item(base) else {
             return;
         };
         let target = cell.or(self.selected);
@@ -536,7 +566,7 @@ impl Shared {
             self.toast("Selecciona un campeón del tablero", true);
             return;
         };
-        let (count, duplicated) = match self
+        let (count, duplicated_artifact) = match self
             .level_ref()
             .board
             .get(index)
@@ -548,15 +578,16 @@ impl Shared {
             }
             Some(unit) => (
                 unit.items.len(),
-                unit.items.iter().any(|entry| entry == slug),
+                item.category == "artifact"
+                    && unit.items.iter().any(|entry| entry == base),
             ),
         };
         if count >= 3 {
             self.toast("Ese campeón ya tiene 3 items", true);
             return;
         }
-        if duplicated {
-            self.toast("Ese item ya está equipado", true);
+        if duplicated_artifact {
+            self.toast("Ese artefacto ya está equipado", true);
             return;
         }
         let Some(unit) = self
@@ -567,10 +598,69 @@ impl Shared {
         else {
             return;
         };
-        unit.items.push(slug.to_string());
+        unit.items.push(base.to_string());
         self.selected = Some(index);
         self.mark_dirty();
         self.toast(format!("{} equipado", item.name), false);
+    }
+
+    /// Flips an equipped item between its normal and Radiant versions.
+    pub fn toggle_radiant(&mut self, index: usize, slot: usize) {
+        let Some(slug) = self
+            .level_ref()
+            .board
+            .get(index)
+            .and_then(|slot_unit| slot_unit.as_ref())
+            .and_then(|unit| unit.items.get(slot))
+            .cloned()
+        else {
+            return;
+        };
+        let base = data::item_base(&slug).to_string();
+        if !self.data.can_be_radiant(&base) {
+            return;
+        }
+        let radiant = !data::is_radiant_item(&slug);
+        let target = if radiant {
+            data::radiant_item(&base)
+        } else {
+            base.clone()
+        };
+        if radiant {
+            let duplicate = self
+                .level_ref()
+                .board
+                .get(index)
+                .and_then(|slot_unit| slot_unit.as_ref())
+                .map(|unit| {
+                    unit.items
+                        .iter()
+                        .enumerate()
+                        .any(|(other, entry)| other != slot && entry == &target)
+                })
+                .unwrap_or(false);
+            if duplicate {
+                self.toast("Ese objeto radiante ya está equipado", true);
+                return;
+            }
+        }
+        if let Some(unit) = self
+            .level_mut()
+            .board
+            .get_mut(index)
+            .and_then(|slot_unit| slot_unit.as_mut())
+        {
+            if let Some(entry) = unit.items.get_mut(slot) {
+                *entry = target;
+            }
+        }
+        self.mark_dirty();
+        let label = self.data.item_label(&data::radiant_item(&base));
+        if radiant {
+            self.toast(format!("{label} equipado"), false);
+        } else {
+            self.toast(format!("{} vuelve a ser normal", self.data.item_label(&base).split(" · ").last().unwrap_or("")), false);
+        }
     }
 
     pub fn remove_item(&mut self, index: usize, slot: usize) {
@@ -597,6 +687,9 @@ impl Shared {
             taken = slot.take();
         }
         if let Some(unit) = taken {
+            if self.unit_modal == Some(index) {
+                self.unit_modal = None;
+            }
             // Variant swaps that pointed at this champion no longer apply.
             for variant in &mut self.level_mut().variants {
                 variant.swaps.retain(|swap| swap.from != unit.champion_slug);

@@ -276,12 +276,21 @@ impl State {
                     }
                     if let Some(unit) = slot {
                         unit.star = unit.star.clamp(1, 3);
-                        let mut seen: Vec<String> = Vec::new();
+                        // Normal items can stack (e.g. 3x Guinsoo's Rageblade);
+                        // artifacts and radiant items must be unique on a unit.
+                        let mut seen_unique: Vec<String> = Vec::new();
                         unit.items.retain(|slug| {
-                            if data.item(slug).is_none() || seen.iter().any(|s| s == slug) {
+                            let Some(item) = data.item_any(slug) else {
                                 return false;
+                            };
+                            let must_be_unique = item.category == "artifact"
+                                || crate::data::is_radiant_item(slug);
+                            if must_be_unique {
+                                if seen_unique.iter().any(|s| s == slug) {
+                                    return false;
+                                }
+                                seen_unique.push(slug.clone());
                             }
-                            seen.push(slug.clone());
                             true
                         });
                         unit.items.truncate(3);

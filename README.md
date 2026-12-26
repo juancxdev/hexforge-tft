@@ -25,21 +25,31 @@ iconos reales, incluidos en el repositorio.
   `0240e4283ff4113ee41243e3f13fb000TFTSet19` (como composición nueva o añadiéndolos al nivel
   actual) y copia el código del tablero activo.
 - **Campeones con desbloqueo**: los que necesitan una condición llevan un candado en el banco;
-  el tooltip y el inspector muestran cómo desbloquearlos.
+  el tooltip y el modal del campeón muestran cómo desbloquearlos.
 - **Construcción por niveles** (Nv 4…10): cada nivel tiene su propio tablero 7×4 hexagonal
   (hexágonos reales, filas 2 y 4 escalonadas). Las pestañas `Nv 4 | Nv 7 | … | +` están sobre el
   tablero; `+` abre el selector de niveles. Un nivel nuevo empieza como **copia del nivel
   anterior** (tablero, variantes y notas) para solo editar las diferencias, y los niveles
   anteriores se conservan intactos. `Quitar nivel` (en la tarjeta lateral) elimina el nivel activo.
 - **Panel izquierdo del tablero**:
-  - Mini tarjeta del nivel activo con la **FASE** en la que se sube (`2-1`, `3-5`…) y los
-    **REROLLS** (editables).
-  - **COMPO**: `Compo main` (el tablero principal) y debajo sus **variantes** (`Variante 1`, …).
-    Solo se pueden crear variantes cuando la compo main tiene campeones; se eliminan con clic
-    derecho. Al elegir una variante, el campeón reemplazado se ve atenuado y en la esquina
-    superior derecha de su hexágono aparece el reemplazo; se define seleccionando una unidad del
-    tablero y luego un campeón del banco, y se quita con clic en el hexágono dorado o clic derecho
-    sobre la unidad.
+  - Mini tarjeta del nivel activo con **FASE** (ronda en la que se sube: chips `2-1`, `2-5`,
+    `3-2`, `3-5`, `4-2`, `5-1`, `6-1`), **REROLLS** (campo numérico) y `Quitar nivel`.
+  - **COMPO**: tarjetas de `Compo main` y de cada **variante** (`Variante 1`, …) con los
+    campeones que usa cada una (el reemplazo de una variante se resalta en dorado) y el número
+    de cambios. Solo se pueden crear variantes (máx. 3) cuando la compo main tiene campeones;
+    se eliminan con clic derecho. Al elegir una variante, el campeón reemplazado se ve atenuado
+    y en la esquina superior derecha de su hexágono aparece el reemplazo; se define
+    seleccionando una unidad del tablero y luego un campeón del banco, y se quita con clic en el
+    hexágono dorado o clic derecho sobre la unidad. Si se quita un campeón de la compo main,
+    los reemplazos de variante que lo usaban se limpian solos.
+- **Modal de campeón**: al hacer clic en una unidad del tablero (en la compo main) se abre su
+  configuración: estrellas, **3 objetos**, nota del campeón, `Quitar del tablero`, búsqueda de
+  objetos por categoría (Completos, Componentes, Artefactos, Emblemas) y recomendados.
+  - Los objetos normales se pueden repetir (hasta 3 veces, p. ej. 3× Guinsoo); los
+    **artefactos** y los **radiantes** no se pueden repetir.
+  - Cualquier objeto completado o componente se puede marcar como **Radiante** (`Radiante ·
+    Nombre`): se guarda como `radiant:<slug>` y se muestra con marco dorado en el tablero y el
+    inventario.
 - **Unidades**: retrato recortado, estrellas, coste e items en la parte inferior. Arrastrar para
   mover o intercambiar, `Supr` o clic derecho para quitar.
 - **Banco** con pestañas Campeones/Objetos, buscador, filtro de coste y categoría de objeto.

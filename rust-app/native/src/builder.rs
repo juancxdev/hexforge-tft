@@ -2367,7 +2367,15 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
             // ---- Items: horizontal slots like on the board.
             ui.add_space(10.0);
             ui.label(RichText::new("OBJETOS").font(bold(9.0)).color(MUTED));
-            ui.add_space(6.0);
+            ui.add_space(3.0);
+            ui.label(
+                RichText::new(
+                    "Clic en un objeto para hacerlo Radiante y en la x para quitarlo. Los objetos normales se pueden repetir (hasta 3 veces); los artefactos y los radiantos no.",
+                )
+                .size(9.0)
+                .color(MUTED_2),
+            );
+            ui.add_space(8.0);
             let slot_size = 64.0;
             let slot_gap = 14.0;
             let (row_rect, _) = ui.allocate_exact_size(
@@ -2548,13 +2556,6 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
             if let Some(slot) = toggle_slot {
                 app.toggle_radiant(index, slot);
             }
-            ui.label(
-                RichText::new(
-                    "Clic en un objeto para hacerlo Radiante y en la x para quitarlo. Los objetos normales se pueden repetir (hasta 3 veces); los artefactos y los radiantos no.",
-                )
-                .size(9.0)
-                .color(MUTED_2),
-            );
 
             // ---- Add item: grid like the bank picker.
             ui.add_space(10.0);
@@ -4034,20 +4035,7 @@ fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
         ),
         StrokeKind::Inside,
     );
-    // Leading magnifier in a soft badge.
-    let badge = Rect::from_center_size(
-        Pos2::new(rect.left() + 19.0, rect.center().y),
-        Vec2::splat(24.0),
-    );
-    painter.rect_filled(
-        badge,
-        CornerRadius::same(8),
-        if focused {
-            alpha(GOLD, 28)
-        } else {
-            Color32::from_rgb(24, 29, 39)
-        },
-    );
+    // Leading magnifier (plain icon, no background chip).
     let icon_color = if focused {
         GOLD_BRIGHT
     } else if hovered {
@@ -4055,7 +4043,7 @@ fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
     } else {
         Color32::from_rgb(160, 168, 182)
     };
-    let ic = badge.center() - Vec2::new(0.8, 0.8);
+    let ic = Pos2::new(rect.left() + 18.2, rect.center().y - 0.8);
     painter.circle_stroke(ic, 4.0, Stroke::new(1.5, icon_color));
     painter.line_segment(
         [ic + Vec2::new(3.1, 3.1), ic + Vec2::new(6.2, 6.2)],
@@ -4140,24 +4128,12 @@ fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
             app.search.clear();
         }
     } else {
-        // "/" keycap hint (press / to focus the search).
-        let key_rect = Rect::from_center_size(
-            Pos2::new(rect.right() - 19.0, rect.center().y),
-            Vec2::new(20.0, 20.0),
-        );
-        let kp = ui.painter();
-        kp.rect_filled(key_rect, CornerRadius::same(5), Color32::from_rgb(23, 28, 38));
-        kp.rect_stroke(
-            key_rect,
-            CornerRadius::same(5),
-            Stroke::new(1.0, Color32::from_rgb(54, 62, 78)),
-            StrokeKind::Inside,
-        );
-        kp.text(
-            key_rect.center(),
+        // "/" hint: press / to focus the search (plain glyph, no box).
+        ui.painter().text(
+            Pos2::new(rect.right() - 18.0, rect.center().y),
             Align2::CENTER_CENTER,
             "/",
-            bold(10.5),
+            bold(11.5),
             if focused { GOLD_BRIGHT } else { MUTED },
         );
     }

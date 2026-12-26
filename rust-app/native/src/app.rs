@@ -4,16 +4,9 @@ use crate::model::{self, Comp, CompLevel, LevelVariant, State, Unit, VariantSwap
 use std::collections::HashSet;
 use std::time::Instant;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum PickerMode {
-    Champions,
-    Items,
-}
-
 #[derive(Clone)]
 pub enum Drag {
     Champion(String),
-    Item(String),
     Unit(usize),
 }
 
@@ -36,11 +29,9 @@ pub struct Shared {
     pub unit_modal: Option<usize>,
     pub unit_item_search: String,
     pub unit_item_category: String,
-    pub picker_mode: PickerMode,
     pub search: String,
     pub cost_filter: Option<u8>,
     pub type_filter: Option<String>,
-    pub item_category: String,
     pub lib_search: String,
     pub drag: Option<Drag>,
     pub hovered_cell: Option<usize>,
@@ -101,11 +92,9 @@ impl Shared {
             unit_modal: None,
             unit_item_search: String::new(),
             unit_item_category: "completed".to_string(),
-            picker_mode: PickerMode::Champions,
             search: String::new(),
             cost_filter: None,
             type_filter: None,
-            item_category: "completed".to_string(),
             lib_search: String::new(),
             drag: None,
             hovered_cell: None,
@@ -884,7 +873,6 @@ impl Shared {
         if let Some(cell) = released {
             match drag {
                 Drag::Champion(slug) => self.place_champion(&slug, Some(cell)),
-                Drag::Item(slug) => self.equip_item(Some(cell), &slug),
                 Drag::Unit(from) => self.move_or_swap(from, cell),
             }
         }

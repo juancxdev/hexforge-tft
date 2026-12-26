@@ -1,5 +1,5 @@
 #![allow(deprecated)]
-use crate::app::{Drag, PickerMode, Shared};
+use crate::app::{Drag, Shared};
 use crate::model;
 use crate::synergy;
 use crate::theme::*;
@@ -125,6 +125,20 @@ fn shortcuts(app: &mut Shared, ctx: &egui::Context) {
     }
     if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         app.selected = None;
+    }
+    if ctx.input(|i| i.key_pressed(egui::Key::Slash))
+        && !app.state.comps.is_empty()
+        && !app.modal_open()
+        && !app.renaming
+    {
+        // Consume both the key and its text event so "/" only focuses the
+        // search box instead of being typed into it.
+        ctx.input_mut(|i| {
+            i.events
+                .retain(|event| !matches!(event, egui::Event::Text(text) if text == "/"));
+            let _ = i.consume_key(egui::Modifiers::NONE, egui::Key::Slash);
+        });
+        ctx.memory_mut(|m| m.request_focus(egui::Id::new("picker_search_field")));
     }
 }
 
@@ -2174,15 +2188,7 @@ fn add_level_modal(app: &mut Shared, ctx: &egui::Context) {
                         .color(TEXT),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new("x").size(12.0).color(MUTED))
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(Stroke::NONE)
-                                .min_size(Vec2::splat(22.0)),
-                        )
-                        .clicked()
-                    {
+                    if danger_close_button(ui).clicked() {
                         close = true;
                     }
                 });
@@ -2311,15 +2317,7 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
                     });
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new("x").size(12.0).color(MUTED))
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(Stroke::NONE)
-                                .min_size(Vec2::splat(22.0)),
-                        )
-                        .clicked()
-                    {
+                    if danger_close_button(ui).clicked() {
                         close = true;
                     }
                 });
@@ -2359,7 +2357,7 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ghost_button(ui, "Quitar del tablero").clicked() {
+                    if danger_button(ui, "Quitar del tablero").clicked() {
                         app.remove_unit(index);
                         close = true;
                     }
@@ -2866,15 +2864,7 @@ fn op_condition_modal(app: &mut Shared, ctx: &egui::Context) {
                     );
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new("x").size(12.0).color(MUTED))
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(Stroke::NONE)
-                                .min_size(Vec2::splat(22.0)),
-                        )
-                        .clicked()
-                    {
+                    if danger_close_button(ui).clicked() {
                         close = true;
                     }
                 });
@@ -3862,17 +3852,12 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
 
     let visible_champions = app.data.champions.iter().filter(|c| !c.hidden).count();
     let types = app.data.traits.len();
-    let items_count = app.data.items.len();
 
-    let (head, _) = child.allocate_exact_size(Vec2::new(content_w, 36.0), Sense::hover());
+    let (head, _) = child.allocate_exact_size(Vec2::new(content_w, 40.0), Sense::hover());
     let title = child
         .painter()
         .layout_no_wrap("BANCO".to_owned(), bold(10.0), TEXT_SOFT);
-    let subtitle = if app.picker_mode == PickerMode::Champions {
-        format!("{visible_champions} campeones · {types} tipos")
-    } else {
-        format!("{items_count} objetos · por categoría")
-    };
+    let subtitle = format!("{visible_champions} campeones · {types} tipos");
     let sub = child
         .painter()
         .layout_no_wrap(subtitle, FontId::proportional(8.5), MUTED_2);
@@ -3896,31 +3881,13 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
     );
 
     let compact = content_w < 700.0;
-    let tabs_x = if compact { 146.0 } else { 194.0 };
-    let tabs_w = if compact { 156.0 } else { 178.0 };
-    let filter_w = if compact { 112.0 } else { 176.0 };
-    let control_h = 30.0;
-    let tabs_rect = Rect::from_min_size(
-        Pos2::new(head.left() + tabs_x, head.top() + 3.0),
-        Vec2::new(tabs_w, control_h),
-    );
-    picker_tabs(app, &mut child, tabs_rect);
-
-    let search_x = tabs_rect.right() + 8.0;
-    let fixed = tabs_x + tabs_w + 8.0 + filter_w + 38.0;
-    let search_w = (content_w - fixed).clamp(90.0, 260.0);
-    let search_rect = Rect::from_min_size(
-        Pos2::new(search_x, head.top() + 3.0),
-        Vec2::new(search_w, control_h),
-    );
-    picker_search(app, &mut child, search_rect);
-
+    let filter_w = if compact { 118.0 } else { 168.0 };
     let filter_rect = Rect::from_min_size(
-        Pos2::new(head.right() - filter_w, head.top() + 4.0),
-        Vec2::new(filter_w, 28.0),
+        Pos2::new(head.right() - filter_w, head.top() + 5.0),
+        Vec2::new(filter_w, 30.0),
     );
     child.painter().text(
-        Pos2::new(filter_rect.left() - 34.0, head.center().y),
+        Pos2::new(filter_rect.left() - 38.0, filter_rect.center().y),
         Align2::LEFT_CENTER,
         "TIPO",
         bold(8.5),
@@ -3928,8 +3895,17 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
     );
     picker_filter(app, &mut child, filter_rect);
 
-    child.add_space(8.0);
-    let body_h = (height - 94.0).max(56.0);
+    let search_left = head.left() + if compact { 150.0 } else { 196.0 };
+    let search_right = filter_rect.left() - 38.0 - 14.0;
+    let search_w = (search_right - search_left).clamp(140.0, 420.0);
+    let search_rect = Rect::from_min_size(
+        Pos2::new(search_left, head.top() + 5.0),
+        Vec2::new(search_w, 30.0),
+    );
+    picker_search(app, &mut child, search_rect);
+
+    child.add_space(6.0);
+    let body_h = (height - 96.0).max(56.0);
     let (body_rect, _) = child.allocate_exact_size(Vec2::new(content_w, body_h), Sense::hover());
     let body_bottom = body_rect.bottom();
     {
@@ -3945,65 +3921,39 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
             .max_height(body_h)
             .auto_shrink([false, false])
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            .show(&mut body, |ui| match app.picker_mode {
-                PickerMode::Champions => champion_picker(app, ui, clip_bottom),
-                PickerMode::Items => item_picker(app, ui, clip_bottom),
-            });
+            .show(&mut body, |ui| champion_picker(app, ui, clip_bottom));
     }
     child.add_space(8.0);
 
-    let filtered = match app.picker_mode {
-        PickerMode::Champions => {
-            let query = app.search.trim().to_lowercase();
-            app.data
-                .champions
-                .iter()
-                .filter(|c| !c.hidden)
-                .filter(|c| app.cost_filter.map(|cost| c.cost == cost).unwrap_or(true))
-                .filter(|c| {
-                    app.type_filter
-                        .as_ref()
-                        .map(|slug| c.traits.contains(slug))
-                        .unwrap_or(true)
-                })
-                .filter(|c| {
-                    query.is_empty()
-                        || c.name.to_lowercase().contains(&query)
-                        || c.traits.iter().any(|slug| {
-                            app.data
-                                .trait_by_slug(slug)
-                                .map(|t| t.name.to_lowercase().contains(&query))
-                                .unwrap_or(false)
-                        })
-                })
-                .count()
-        }
-        PickerMode::Items => {
-            let query = app.search.trim().to_lowercase();
-            app.data
-                .items
-                .iter()
-                .filter(|item| app.item_category.is_empty() || item.category == app.item_category)
-                .filter(|item| {
-                    query.is_empty()
-                        || item.name.to_lowercase().contains(&query)
-                        || item.description.to_lowercase().contains(&query)
-                })
-                .count()
-        }
+    let filtered = {
+        let query = app.search.trim().to_lowercase();
+        app.data
+            .champions
+            .iter()
+            .filter(|c| !c.hidden)
+            .filter(|c| app.cost_filter.map(|cost| c.cost == cost).unwrap_or(true))
+            .filter(|c| {
+                app.type_filter
+                    .as_ref()
+                    .map(|slug| c.traits.contains(slug))
+                    .unwrap_or(true)
+            })
+            .filter(|c| {
+                query.is_empty()
+                    || c.name.to_lowercase().contains(&query)
+                    || c.traits.iter().any(|slug| {
+                        app.data
+                            .trait_by_slug(slug)
+                            .map(|t| t.name.to_lowercase().contains(&query))
+                            .unwrap_or(false)
+                    })
+            })
+            .count()
     };
 
     let (foot, _) = child.allocate_exact_size(Vec2::new(content_w, 18.0), Sense::hover());
-    let left = match app.picker_mode {
-        PickerMode::Champions => {
-            format!("{filtered} de {visible_champions} campeones · agrupados por coste")
-        }
-        PickerMode::Items => format!("{filtered} de {items_count} objetos"),
-    };
-    let right = match app.picker_mode {
-        PickerMode::Champions => format!("{types} tipos"),
-        PickerMode::Items => "componentes y completos".to_string(),
-    };
+    let left = format!("{filtered} de {visible_champions} campeones · agrupados por coste");
+    let right = format!("{types} tipos");
     let screen_bottom = child.ctx().viewport_rect().bottom();
     // Painted in the normal UI layer (not a Foreground layer) so the footer
     // band and the bank card border always stay BELOW modal dialogs.
@@ -4049,133 +3999,90 @@ fn picker_card(app: &mut Shared, ui: &mut Ui, height: f32) {
     );
 }
 
-fn picker_tabs(app: &mut Shared, ui: &mut Ui, rect: Rect) {
-    let painter = ui.painter().clone();
-    painter.rect_filled(rect, CornerRadius::same(10), INPUT);
-    painter.rect_stroke(
-        rect,
-        CornerRadius::same(10),
-        Stroke::new(1.0, BORDER),
-        StrokeKind::Inside,
-    );
-    let pad = 3.0;
-    let gap = 2.0;
-    let seg_w = (rect.width() - pad * 2.0 - gap) / 2.0;
-    let seg_h = rect.height() - pad * 2.0;
-    for (index, (label, mode)) in [
-        ("Campeones", PickerMode::Champions),
-        ("Objetos", PickerMode::Items),
-    ]
-    .iter()
-    .enumerate()
-    {
-        let seg = Rect::from_min_size(
-            Pos2::new(
-                rect.left() + pad + (seg_w + gap) * index as f32,
-                rect.top() + pad,
-            ),
-            Vec2::new(seg_w, seg_h),
-        );
-        let response = ui.interact(seg, ui.id().with(("picker_tab", index)), Sense::click());
-        let selected = app.picker_mode == *mode;
-        let hovered = response.hovered();
-        if hovered {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        if selected {
-            painter.rect_filled(seg, CornerRadius::same(7), GOLD);
-            painter.rect_stroke(
-                seg,
-                CornerRadius::same(7),
-                Stroke::new(1.0, Color32::from_rgb(240, 214, 150)),
-                StrokeKind::Inside,
-            );
-        } else if hovered {
-            painter.rect_filled(seg, CornerRadius::same(7), PANEL_3);
-        }
-        painter.text(
-            seg.center(),
-            Align2::CENTER_CENTER,
-            *label,
-            bold(10.5),
-            if selected {
-                GOLD_DEEP
-            } else if hovered {
-                TEXT
-            } else {
-                MUTED
-            },
-        );
-        if response.clicked() {
-            app.picker_mode = *mode;
-        }
-    }
-}
-
 fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
     let painter = ui.painter().clone();
     let field_id = egui::Id::new("picker_search_field");
     let focused = ui.ctx().memory(|m| m.has_focus(field_id));
     let has_text = !app.search.is_empty();
     let box_resp = ui.interact(rect, ui.id().with("picker_search_box"), Sense::click());
-    let hovered = box_resp.hovered() || focused;
+    let hovered = box_resp.hovered();
+    if hovered || focused {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+    }
+    let radius = CornerRadius::same(10);
     painter.rect_filled(
         rect,
-        CornerRadius::same(10),
+        radius,
         if focused {
-            Color32::from_rgb(19, 24, 33)
+            Color32::from_rgb(18, 22, 31)
         } else {
-            INPUT
+            Color32::from_rgb(13, 16, 22)
         },
     );
     painter.rect_stroke(
         rect,
-        CornerRadius::same(10),
+        radius,
         Stroke::new(
-            if focused { 1.4 } else { 1.0 },
+            if focused { 1.5 } else { 1.0 },
             if focused {
-                alpha(GOLD, 200)
+                alpha(GOLD, 215)
             } else if hovered {
-                alpha(GOLD, 90)
+                alpha(GOLD, 110)
             } else {
-                BORDER
+                Color32::from_rgb(45, 52, 66)
             },
         ),
         StrokeKind::Inside,
     );
-    magnifier(
-        &painter,
-        Pos2::new(rect.left() + 14.0, rect.center().y),
+    // Leading magnifier in a soft badge.
+    let badge = Rect::from_center_size(
+        Pos2::new(rect.left() + 19.0, rect.center().y),
+        Vec2::splat(24.0),
+    );
+    painter.rect_filled(
+        badge,
+        CornerRadius::same(8),
         if focused {
-            GOLD_BRIGHT
-        } else if hovered {
-            TEXT_SOFT
+            alpha(GOLD, 28)
         } else {
-            Color32::from_rgb(150, 158, 172)
+            Color32::from_rgb(24, 29, 39)
         },
     );
+    let icon_color = if focused {
+        GOLD_BRIGHT
+    } else if hovered {
+        TEXT_SOFT
+    } else {
+        Color32::from_rgb(160, 168, 182)
+    };
+    let ic = badge.center() - Vec2::new(0.8, 0.8);
+    painter.circle_stroke(ic, 4.0, Stroke::new(1.5, icon_color));
+    painter.line_segment(
+        [ic + Vec2::new(3.1, 3.1), ic + Vec2::new(6.2, 6.2)],
+        Stroke::new(1.6, icon_color),
+    );
 
-    let clear_w = if has_text { 22.0 } else { 0.0 };
+    let right_w = if has_text { 28.0 } else { 32.0 };
     let edit_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + 28.0, rect.top() + 2.0),
-        Pos2::new(rect.right() - 6.0 - clear_w, rect.bottom() - 2.0),
+        Pos2::new(rect.left() + 38.0, rect.top() + 1.0),
+        Pos2::new(rect.right() - right_w, rect.bottom() - 1.0),
     );
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(edit_rect)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    let hint = match app.picker_mode {
-        PickerMode::Champions => "Buscar campeón…",
-        PickerMode::Items => "Buscar objeto…",
-    };
     let edit = child.add(
         egui::TextEdit::singleline(&mut app.search)
             .id(field_id)
             .frame(egui::Frame::NONE)
-            .font(FontId::proportional(10.5))
+            .font(FontId::proportional(11.5))
             .text_color(TEXT)
-            .hint_text(hint)
+            .hint_text(
+                RichText::new("Buscar campeón…")
+                    .font(FontId::proportional(11.5))
+                    .color(MUTED),
+            )
             .margin(Margin::ZERO)
             .desired_width(edit_rect.width()),
     );
@@ -4183,10 +4090,8 @@ fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
         ui.ctx().memory_mut(|m| m.request_focus(field_id));
     }
     if has_text {
-        let x_rect = Rect::from_center_size(
-            Pos2::new(rect.right() - 14.0, rect.center().y),
-            Vec2::splat(18.0),
-        );
+        let x_center = Pos2::new(rect.right() - 18.0, rect.center().y);
+        let x_rect = Rect::from_center_size(x_center, Vec2::splat(19.0));
         let x_resp = ui.interact(x_rect, ui.id().with("picker_search_clear"), Sense::click());
         let x_hovered = x_resp.hovered();
         if x_hovered {
@@ -4194,24 +4099,65 @@ fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
         }
         let xp = ui.painter();
         xp.circle_filled(
-            x_rect.center(),
-            8.0,
+            x_center,
+            9.5,
             if x_hovered {
-                alpha(RED, 220)
+                alpha(RED, 225)
             } else {
-                Color32::from_rgb(35, 41, 52)
+                Color32::from_rgb(38, 45, 58)
             },
         );
-        xp.text(
-            x_rect.center(),
-            Align2::CENTER_CENTER,
-            "x",
-            bold(9.0),
-            if x_hovered { Color32::WHITE } else { TEXT_SOFT },
+        xp.circle_stroke(
+            x_center,
+            9.5,
+            Stroke::new(
+                1.0,
+                if x_hovered {
+                    Color32::from_rgb(255, 130, 130)
+                } else {
+                    Color32::from_rgb(64, 74, 92)
+                },
+            ),
+        );
+        let xc = if x_hovered { Color32::WHITE } else { TEXT_SOFT };
+        xp.line_segment(
+            [
+                x_center + Vec2::new(-3.0, -3.0),
+                x_center + Vec2::new(3.0, 3.0),
+            ],
+            Stroke::new(1.5, xc),
+        );
+        xp.line_segment(
+            [
+                x_center + Vec2::new(3.0, -3.0),
+                x_center + Vec2::new(-3.0, 3.0),
+            ],
+            Stroke::new(1.5, xc),
         );
         if x_resp.clicked() {
             app.search.clear();
         }
+    } else {
+        // "/" keycap hint (press / to focus the search).
+        let key_rect = Rect::from_center_size(
+            Pos2::new(rect.right() - 19.0, rect.center().y),
+            Vec2::new(20.0, 20.0),
+        );
+        let kp = ui.painter();
+        kp.rect_filled(key_rect, CornerRadius::same(5), Color32::from_rgb(23, 28, 38));
+        kp.rect_stroke(
+            key_rect,
+            CornerRadius::same(5),
+            Stroke::new(1.0, Color32::from_rgb(54, 62, 78)),
+            StrokeKind::Inside,
+        );
+        kp.text(
+            key_rect.center(),
+            Align2::CENTER_CENTER,
+            "/",
+            bold(10.5),
+            if focused { GOLD_BRIGHT } else { MUTED },
+        );
     }
 }
 
@@ -4221,67 +4167,34 @@ fn picker_filter(app: &mut Shared, ui: &mut Ui, rect: Rect) {
             .max_rect(rect)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    match app.picker_mode {
-        PickerMode::Champions => {
-            let selected = app
-                .type_filter
-                .as_deref()
-                .and_then(|slug| app.data.trait_by_slug(slug))
-                .map(|tr| tr.name.clone())
-                .unwrap_or_else(|| "Todos los tipos".to_string());
-            egui::ComboBox::from_id_salt("type_filter")
-                .width((rect.width() - 34.0).max(80.0))
-                .selected_text(RichText::new(selected).size(9.5))
-                .show_ui(&mut child, |ui| {
-                    if ui
-                        .selectable_label(app.type_filter.is_none(), "Todos los tipos")
-                        .clicked()
-                    {
-                        app.type_filter = None;
-                    }
-                    for tr in &app.data.traits {
-                        if ui
-                            .selectable_label(
-                                app.type_filter.as_deref() == Some(&tr.slug),
-                                &tr.name,
-                            )
-                            .clicked()
-                        {
-                            app.type_filter = Some(tr.slug.clone());
-                        }
-                    }
-                });
-        }
-        PickerMode::Items => {
-            let selected = match app.item_category.as_str() {
-                "" => "Todos",
-                "component" => "Componentes",
-                "completed" => "Completos",
-                "emblem" => "Emblemas",
-                "artifact" => "Artefactos",
-                _ => "Todos",
-            };
-            egui::ComboBox::from_id_salt("item_category")
-                .width((rect.width() - 16.0).max(80.0))
-                .selected_text(RichText::new(selected).size(9.5))
-                .show_ui(&mut child, |ui| {
-                    for (value, label) in [
-                        ("", "Todos"),
-                        ("component", "Componentes"),
-                        ("completed", "Completos"),
-                        ("emblem", "Emblemas"),
-                        ("artifact", "Artefactos"),
-                    ] {
-                        if ui
-                            .selectable_label(app.item_category == value, label)
-                            .clicked()
-                        {
-                            app.item_category = value.to_string();
-                        }
-                    }
-                });
-        }
-    }
+    let selected = app
+        .type_filter
+        .as_deref()
+        .and_then(|slug| app.data.trait_by_slug(slug))
+        .map(|tr| tr.name.clone())
+        .unwrap_or_else(|| "Todos los tipos".to_string());
+    egui::ComboBox::from_id_salt("type_filter")
+        .width((rect.width() - 20.0).max(80.0))
+        .selected_text(RichText::new(selected).size(10.5))
+        .show_ui(&mut child, |ui| {
+            if ui
+                .selectable_label(app.type_filter.is_none(), "Todos los tipos")
+                .clicked()
+            {
+                app.type_filter = None;
+            }
+            for tr in &app.data.traits {
+                if ui
+                    .selectable_label(
+                        app.type_filter.as_deref() == Some(&tr.slug),
+                        &tr.name,
+                    )
+                    .clicked()
+                {
+                    app.type_filter = Some(tr.slug.clone());
+                }
+            }
+        });
 }
 
 fn champion_picker(app: &mut Shared, ui: &mut Ui, clip_bottom: f32) {
@@ -4550,120 +4463,6 @@ fn draw_lock(painter: &egui::Painter, center: Pos2, size: f32, color: Color32, h
     );
 }
 
-fn item_picker(app: &mut Shared, ui: &mut Ui, clip_bottom: f32) {
-    let data: &'static crate::data::Data = app.data;
-    let query = app.search.trim().to_lowercase();
-    let category = app.item_category.clone();
-    let mut items: Vec<&'static crate::data::Item> = data
-        .items
-        .iter()
-        .filter(|item| category.is_empty() || item.category == category)
-        .filter(|item| {
-            query.is_empty()
-                || item.name.to_lowercase().contains(&query)
-                || item.description.to_lowercase().contains(&query)
-        })
-        .collect();
-    items.sort_by(|a, b| a.name.cmp(&b.name));
-
-    if items.is_empty() {
-        ui.add_space(10.0);
-        ui.label(
-            RichText::new("Sin objetos con ese filtro.")
-                .size(10.0)
-                .color(MUTED),
-        );
-        return;
-    }
-
-    let width = ui.available_width();
-    let columns = (((width + 8.0) / 76.0).floor() as usize).max(1);
-    egui::Grid::new("item_grid")
-        .num_columns(columns)
-        .spacing([8.0, 4.0])
-        .show(ui, |ui| {
-            for (index, item) in items.iter().enumerate() {
-                item_card(app, ui, item, clip_bottom);
-                if (index + 1) % columns == 0 {
-                    ui.end_row();
-                }
-            }
-        });
-}
-
-fn item_card(app: &mut Shared, ui: &mut Ui, item: &crate::data::Item, clip_bottom: f32) {
-    let size = Vec2::new(68.0, 80.0);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
-    if !ui.is_rect_visible(rect) || rect.top() >= clip_bottom {
-        return;
-    }
-    let modal_open = app.modal_open();
-    let hovered = response.hovered() && !modal_open;
-    let clip = ui.clip_rect();
-    let painter = ui.painter().with_clip_rect(Rect::from_min_max(
-        clip.min,
-        Pos2::new(clip.max.x, clip_bottom.min(clip.max.y)),
-    ));
-    painter.rect_filled(
-        rect,
-        CornerRadius::same(9),
-        if hovered {
-            Color32::from_rgb(20, 24, 33)
-        } else {
-            Color32::TRANSPARENT
-        },
-    );
-    painter.rect_stroke(
-        rect,
-        CornerRadius::same(9),
-        Stroke::new(1.0, if hovered { alpha(GOLD, 160) } else { BORDER }),
-        StrokeKind::Inside,
-    );
-    let icon_rect = Rect::from_min_size(rect.left_top() + Vec2::new(11.0, 5.0), Vec2::splat(46.0));
-    painter.rect_filled(icon_rect, CornerRadius::same(7), CARD_2);
-    if let Some(texture) = app.assets.item(ui.ctx(), &item.slug) {
-        painter.image(
-            texture.id(),
-            icon_rect.shrink(4.0),
-            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::WHITE,
-        );
-    }
-    painter.text(
-        Pos2::new(rect.center().x, rect.bottom() - 5.0),
-        Align2::CENTER_BOTTOM,
-        clip_text(&item.name, 12),
-        bold(9.0),
-        if hovered {
-            TEXT
-        } else {
-            Color32::from_rgb(213, 218, 227)
-        },
-    );
-
-    if response.clicked() {
-        app.equip_item(app.selected, &item.slug);
-    }
-    if response.drag_started() {
-        app.drag = Some(Drag::Item(item.slug.clone()));
-    }
-    let builds = item
-        .builds_from
-        .iter()
-        .filter_map(|slug| app.data.item(slug).map(|i| i.name.clone()))
-        .collect::<Vec<_>>()
-        .join(" + ");
-    let mut tooltip = item.name.clone();
-    if !builds.is_empty() {
-        tooltip.push_str(&format!("\n{builds}"));
-    }
-    if !item.description.is_empty() {
-        tooltip.push_str(&format!("\n\n{}", item.description));
-    }
-    if !modal_open {
-        response.on_hover_text(tooltip);
-    }
-}
 // ---------------------------------------------------------------- overlays
 
 fn drag_ghost(app: &mut Shared, ctx: &egui::Context) {
@@ -4678,11 +4477,6 @@ fn drag_ghost(app: &mut Shared, ctx: &egui::Context) {
             .data
             .champion(slug)
             .map(|c| c.name.clone())
-            .unwrap_or_default(),
-        Drag::Item(slug) => app
-            .data
-            .item(slug)
-            .map(|i| i.name.clone())
             .unwrap_or_default(),
         Drag::Unit(_) => "Mover".to_string(),
     };
@@ -5141,6 +4935,110 @@ pub fn ghost_button(ui: &mut Ui, text: &str) -> Response {
             .corner_radius(CornerRadius::same(8))
             .min_size(Vec2::new(0.0, 28.0)),
     )
+}
+
+/// Outline red button for destructive actions (same palette as the delete-comp icon).
+fn danger_button(ui: &mut Ui, text: &str) -> Response {
+    let font = bold(10.5);
+    let text_w = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), RED)
+        .size()
+        .x;
+    let size = Vec2::new((text_w + 28.0).max(44.0), 30.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let hovered = response.hovered();
+    if hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let painter = ui.painter();
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(9),
+        if hovered {
+            alpha(RED, 34)
+        } else {
+            Color32::from_rgb(23, 26, 31)
+        },
+    );
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(9),
+        Stroke::new(
+            1.0,
+            if hovered {
+                alpha(RED, 210)
+            } else {
+                alpha(RED, 120)
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        font,
+        if hovered {
+            Color32::from_rgb(255, 130, 130)
+        } else {
+            RED
+        },
+    );
+    response
+}
+
+/// Square outline red close button for modal headers.
+fn danger_close_button(ui: &mut Ui) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
+    let hovered = response.hovered();
+    if hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let painter = ui.painter();
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(9),
+        if hovered {
+            alpha(RED, 34)
+        } else {
+            Color32::from_rgb(23, 26, 31)
+        },
+    );
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(9),
+        Stroke::new(
+            1.0,
+            if hovered {
+                alpha(RED, 210)
+            } else {
+                alpha(RED, 120)
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    let color = if hovered {
+        Color32::from_rgb(255, 130, 130)
+    } else {
+        RED
+    };
+    let c = rect.center();
+    painter.line_segment(
+        [
+            c + Vec2::new(-4.5, -4.5),
+            c + Vec2::new(4.5, 4.5),
+        ],
+        Stroke::new(1.7, color),
+    );
+    painter.line_segment(
+        [
+            c + Vec2::new(4.5, -4.5),
+            c + Vec2::new(-4.5, 4.5),
+        ],
+        Stroke::new(1.7, color),
+    );
+    response
 }
 
 fn chip(ui: &mut Ui, text: &str, selected: bool) -> Response {

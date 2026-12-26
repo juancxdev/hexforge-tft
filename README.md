@@ -31,8 +31,9 @@ iconos reales, incluidos en el repositorio.
   tablero; `+` abre el selector de niveles. Un nivel nuevo empieza como **copia del nivel
   anterior** (tablero, variantes y condición OP) para solo editar las diferencias, y los niveles
   anteriores se conservan intactos. `Quitar nivel` (en la tarjeta lateral) elimina el nivel activo.
-- **Cabecera del banco**: selector `Campeones | Objetos` tipo píldora dorada y buscador con
-  lupa, borde dorado al enfocar y botón `x` para limpiar el texto.
+- **Banco (solo campeones)**: buscador con lupa, borde dorado al enfocar, botón `x` para
+  limpiar y atajo `/` para enfocarlo; filtro `TIPO` y agrupación por coste. Los objetos ya no
+  tienen pestaña aquí: se añaden desde el modal del campeón.
 - **Panel izquierdo del tablero**:
   - Mini tarjeta del nivel activo con **FASE** (ronda en la que se sube: chips `2-1`, `2-5`,
     `3-2`, `3-5`, `4-2`, `5-1`, `6-1`), **REROLLS** (campo numérico) y `Quitar nivel`.
@@ -50,6 +51,8 @@ iconos reales, incluidos en el repositorio.
   Componentes, Artefactos, Emblemas) y **recomendados** como iconos.
   - Los objetos normales se pueden repetir (hasta 3 veces, p. ej. 3× Guinsoo); los
     **artefactos** y los **radiantes** no se pueden repetir.
+  - Los botones de cerrar del modal y `Quitar del tablero` usan un estilo **outline rojo**,
+    como el de eliminar composición.
   - **Clic en un objeto** equipado lo convierte en **Radiante** (`Radiante · Nombre`, se guarda
     como `radiant:<slug>` y se ve con marco dorado); clic de nuevo lo devuelve a normal. La **x**
     pequeña encima de cada ranura lo quita.
@@ -60,7 +63,6 @@ iconos reales, incluidos en el repositorio.
   iconos. Al añadir un nivel nuevo se copia la del nivel anterior y se puede cambiar o quitar.
 - **Unidades**: retrato recortado, estrellas, coste e items en la parte inferior. Arrastrar para
   mover o intercambiar, `Supr` o clic derecho para quitar.
-- **Banco** con pestañas Campeones/Objetos, buscador, filtro de coste y categoría de objeto.
 - **Sinergias** calculadas en vivo con icono, tier y descripción en el panel derecho; debajo
   queda la tarjeta de **Condición OP**. (Las notas de nivel y generales se quitaron del panel;
   la nota de cada campeón sigue en su modal.)

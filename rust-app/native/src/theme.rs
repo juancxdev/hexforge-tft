@@ -12,7 +12,6 @@ pub const PANEL: Color32 = Color32::from_rgb(23, 28, 36);
 pub const PANEL_2: Color32 = Color32::from_rgb(20, 24, 33);
 pub const PANEL_3: Color32 = Color32::from_rgb(28, 26, 22);
 pub const CARD: Color32 = PANEL;
-pub const CARD_2: Color32 = PANEL_2;
 pub const CARD_ACTIVE: Color32 = PANEL_3;
 /// Inputs and segmented controls.
 pub const INPUT: Color32 = Color32::from_rgb(16, 20, 26);

@@ -43,6 +43,9 @@ pub struct Champion {
     pub unlock: Option<String>,
     #[serde(default)]
     pub hidden: bool,
+    /// Team planner export code (3 hex digits) used by the TFT team planner.
+    #[serde(default)]
+    pub planner: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -79,6 +82,89 @@ impl Data {
 
     pub fn trait_by_slug(&self, slug: &str) -> Option<&Trait> {
         self.traits.iter().find(|t| t.slug == slug)
+    }
+
+    pub fn champion_by_planner(&self, code: &str) -> Option<&Champion> {
+        self.champions
+            .iter()
+            .find(|c| c.planner.as_deref().map(|p| p.eq_ignore_ascii_case(code)).unwrap_or(false))
+    }
+
+    /// Decodes a TFT team planner code: `02` + 10 groups of 3 hex digits + `TFTSetNN`.
+    pub fn decode_team_code(&self, input: &str) -> Result<Vec<&Champion>, String> {
+        let cleaned: String = input
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_ascii_uppercase();
+        if cleaned.is_empty() {
+            return Err("Pega un código de equipo".to_string());
+        }
+        let body_end = cleaned.find("TFTSET").unwrap_or(cleaned.len());
+        let body = &cleaned[..body_end];
+        if body.len() < 32 {
+            return Err("Código incompleto: deben ser 32 caracteres antes de TFTSet19".to_string());
+        }
+        if !body.starts_with("02") {
+            return Err("Versión de código no soportada (se esperaba que empiece por 02)".to_string());
+        }
+        let hex = &body[2..32];
+        if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err("El código contiene caracteres que no son hexadecimales".to_string());
+        }
+        let mut champs: Vec<&Champion> = Vec::new();
+        let mut unknown: Vec<String> = Vec::new();
+        for start in (0..30).step_by(3) {
+            let chunk = &hex[start..start + 3];
+            if chunk == "000" {
+                continue;
+            }
+            match self.champion_by_planner(chunk) {
+                Some(champ) => {
+                    if !champs.iter().any(|c| c.slug == champ.slug) {
+                        champs.push(champ);
+                    }
+                }
+                None => unknown.push(chunk.to_string()),
+            }
+        }
+        if !unknown.is_empty() {
+            return Err(format!(
+                "Códigos de campeón desconocidos: {}",
+                unknown.join(", ")
+            ));
+        }
+        if champs.is_empty() {
+            return Err("El código no contiene campeones".to_string());
+        }
+        Ok(champs)
+    }
+
+    /// Builds the TFT team planner code for the given champions (sorted by cost and name).
+    pub fn encode_team_code(&self, slugs: &[String]) -> String {
+        let mut champs: Vec<&Champion> = Vec::new();
+        for slug in slugs {
+            if let Some(champ) = self.champion(slug) {
+                if !champs.iter().any(|c| c.slug == champ.slug) {
+                    champs.push(champ);
+                }
+            }
+        }
+        champs.sort_by(|a, b| {
+            a.cost
+                .cmp(&b.cost)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+        champs.truncate(10);
+        let mut code = String::from("02");
+        for champ in &champs {
+            code.push_str(champ.planner.as_deref().unwrap_or("000"));
+        }
+        for _ in champs.len()..10 {
+            code.push_str("000");
+        }
+        code.push_str("TFTSet19");
+        code
     }
 }
 

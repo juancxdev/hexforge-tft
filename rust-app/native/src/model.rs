@@ -48,6 +48,10 @@ pub struct Stage {
     pub board: Vec<Option<Unit>>,
     #[serde(default)]
     pub notes: String,
+    /// True when the player cleared this stage on purpose: an empty stage
+    /// is then left empty instead of inheriting the previous stage's board.
+    #[serde(default)]
+    pub detached: bool,
 }
 
 impl Default for Stage {
@@ -55,6 +59,7 @@ impl Default for Stage {
         Self {
             board: empty_board(),
             notes: String::new(),
+            detached: false,
         }
     }
 }

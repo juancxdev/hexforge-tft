@@ -36,6 +36,9 @@ pub fn draw(app: &mut Shared, ui: &mut egui::Ui) {
     if app.sidebar_search_open {
         sidebar_search_modal(app, &ctx);
     }
+    if app.code_dialog_open {
+        code_dialog(app, &ctx);
+    }
     drag_ghost(app, &ctx);
     if ctx.input(|i| i.pointer.any_released()) {
         app.finish_drag();
@@ -307,6 +310,11 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                     if icon_button(ui, "import", "Importar composiciones").clicked() {
                         import(app);
                     }
+                    if icon_button(ui, "code", "Código de equipo (importar / copiar)").clicked() {
+                        app.code_dialog_open = true;
+                        app.code_focus = true;
+                        app.code_input.clear();
+                    }
                 });
             });
         });
@@ -355,6 +363,161 @@ fn import(app: &mut Shared) {
         }
         Err(error) => app.toast(error, true),
     }
+}
+
+fn code_dialog(app: &mut Shared, ctx: &egui::Context) {
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.code_dialog_open = false;
+        return;
+    }
+    let board_slugs: Vec<String> = app
+        .stage_ref()
+        .board
+        .iter()
+        .flatten()
+        .map(|unit| unit.champion_slug.clone())
+        .collect();
+    let current_code = if board_slugs.is_empty() {
+        String::new()
+    } else {
+        app.data.encode_team_code(&board_slugs)
+    };
+    let stage_name = crate::theme::stage_short(app.stage.as_str());
+
+    let frame = Frame::new()
+        .fill(PANEL_2)
+        .stroke(Stroke::new(1.0, alpha(GOLD, 70)))
+        .corner_radius(CornerRadius::same(16))
+        .inner_margin(Margin::symmetric(18, 16));
+
+    egui::Modal::new(egui::Id::new("team_code_modal"))
+        .backdrop_color(Color32::from_black_alpha(140))
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(480.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Código de equipo").font(bold(12.5)).color(TEXT));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let close = ui.add(
+                        egui::Button::new(RichText::new("✕").size(13.0).color(MUTED))
+                            .fill(Color32::TRANSPARENT)
+                            .stroke(Stroke::NONE)
+                            .min_size(Vec2::splat(22.0)),
+                    );
+                    if close.clicked() {
+                        app.code_dialog_open = false;
+                    }
+                });
+            });
+            ui.add_space(6.0);
+            ui.label(
+                RichText::new(
+                    "Pega un código de equipo de guiadeparche o del Team Planner de TFT \
+                     (empieza por 02 y termina en TFTSet19).",
+                )
+                .size(10.0)
+                .color(MUTED),
+            );
+            ui.add_space(10.0);
+            let edit = ui.add(
+                egui::TextEdit::singleline(&mut app.code_input)
+                    .font(FontId::new(13.0, egui::FontFamily::Monospace))
+                    .hint_text("02...TFTSet19")
+                    .desired_width(f32::INFINITY),
+            );
+            if app.code_focus {
+                edit.request_focus();
+                app.code_focus = false;
+            }
+            let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let import_new = ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new("Importar como composición nueva")
+                                .font(bold(10.5))
+                                .color(GOLD_DEEP),
+                        )
+                        .fill(GOLD)
+                        .stroke(Stroke::NONE)
+                        .corner_radius(CornerRadius::same(9))
+                        .min_size(Vec2::new(0.0, 32.0)),
+                    )
+                    .clicked()
+                    || enter;
+                let import_add = ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new("Añadir a la etapa actual")
+                                .font(bold(10.5))
+                                .color(TEXT_SOFT),
+                        )
+                        .fill(PANEL_3)
+                        .stroke(Stroke::new(1.0, BORDER))
+                        .corner_radius(CornerRadius::same(9))
+                        .min_size(Vec2::new(0.0, 32.0)),
+                    )
+                    .clicked();
+                if import_new || import_add {
+                    let raw = app.code_input.clone();
+                    match app.import_team_code(&raw, import_new) {
+                        Ok(message) => {
+                            app.code_dialog_open = false;
+                            app.code_input.clear();
+                            app.toast(message, false);
+                        }
+                        Err(error) => app.toast(error, true),
+                    }
+                }
+            });
+            ui.add_space(14.0);
+            ui.separator();
+            ui.add_space(8.0);
+            ui.label(
+                RichText::new(format!("CÓDIGO DE LA ETAPA · {}", stage_name.to_uppercase()))
+                    .font(bold(9.0))
+                    .color(MUTED),
+            );
+            ui.add_space(5.0);
+            if current_code.is_empty() {
+                ui.label(
+                    RichText::new("Añade campeones al tablero para generar un código.")
+                        .size(10.0)
+                        .color(MUTED_2),
+                );
+            } else {
+                ui.horizontal(|ui| {
+                    Frame::new()
+                        .fill(INPUT)
+                        .stroke(Stroke::new(1.0, BORDER))
+                        .corner_radius(CornerRadius::same(8))
+                        .inner_margin(Margin::symmetric(10, 7))
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(&current_code)
+                                    .font(FontId::new(11.0, egui::FontFamily::Monospace))
+                                    .color(TEXT),
+                            );
+                        });
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("Copiar").font(bold(10.0)).color(GOLD_BRIGHT),
+                            )
+                            .fill(PANEL_3)
+                            .stroke(Stroke::new(1.0, alpha(GOLD, 90)))
+                            .corner_radius(CornerRadius::same(8))
+                            .min_size(Vec2::new(0.0, 30.0)),
+                        )
+                        .clicked()
+                    {
+                        ctx.copy_text(current_code.clone());
+                        app.toast("Código copiado", false);
+                    }
+                });
+            }
+        });
 }
 
 fn overlay_settings(app: &mut Shared, ui: &mut Ui) {
@@ -1553,6 +1716,28 @@ fn inspector(app: &mut Shared, ui: &mut Ui) {
             });
         });
     });
+
+    if let Some(unlock) = champ
+        .unlock
+        .clone()
+        .filter(|text| !text.trim().is_empty())
+    {
+        ui.add_space(8.0);
+        Frame::new()
+            .fill(alpha(GOLD, 14))
+            .stroke(Stroke::new(1.0, alpha(GOLD, 70)))
+            .corner_radius(CornerRadius::same(9))
+            .inner_margin(Margin::symmetric(9, 7))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
+                    draw_lock(ui.painter(), rect.center(), 12.0, GOLD, PANEL);
+                    ui.label(RichText::new("DESBLOQUEO").font(bold(9.0)).color(GOLD));
+                });
+                ui.add_space(2.0);
+                ui.label(RichText::new(unlock).size(10.0).color(TEXT_SOFT));
+            });
+    }
 
     ui.add_space(8.0);
     ui.horizontal(|ui| {
@@ -2915,6 +3100,23 @@ fn champion_card(app: &mut Shared, ui: &mut Ui, champ: &crate::data::Champion, c
             Color32::WHITE,
         );
     }
+    if champ.unlock.is_some() {
+        let badge = Rect::from_min_size(rect.left_top() + Vec2::new(4.0, 1.0), Vec2::splat(15.0));
+        painter.rect_filled(badge, CornerRadius::same(5), Color32::from_rgb(23, 20, 14));
+        painter.rect_stroke(
+            badge,
+            CornerRadius::same(5),
+            Stroke::new(1.0, alpha(GOLD, 120)),
+            StrokeKind::Inside,
+        );
+        draw_lock(
+            &painter,
+            badge.center(),
+            9.0,
+            GOLD_BRIGHT,
+            Color32::from_rgb(23, 20, 14),
+        );
+    }
     let base = if hovered {
         Color32::from_rgb(20, 24, 33)
     } else {
@@ -2950,20 +3152,49 @@ fn champion_card(app: &mut Shared, ui: &mut Ui, champ: &crate::data::Champion, c
     if response.drag_started() {
         app.drag = Some(Drag::Champion(champ.slug.clone()));
     }
-    let unlock = champ.unlock.clone().unwrap_or_default();
-    let tooltip = format!(
-        "{} · {}g\n{}\n{}",
-        champ.name,
-        champ.cost,
-        champ
-            .traits
-            .iter()
-            .filter_map(|slug| app.data.trait_by_slug(slug).map(|t| t.name.clone()))
-            .collect::<Vec<_>>()
-            .join(" · "),
-        unlock
-    );
+    let trait_names = champ
+        .traits
+        .iter()
+        .filter_map(|slug| app.data.trait_by_slug(slug).map(|t| t.name.clone()))
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let tooltip = match champ
+        .unlock
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
+        Some(unlock) => format!(
+            "{} · {}g\n{}\n\nDesbloqueo: {}",
+            champ.name, champ.cost, trait_names, unlock
+        ),
+        None => format!("{} · {}g\n{}", champ.name, champ.cost, trait_names),
+    };
     response.on_hover_text(tooltip);
+}
+
+fn draw_lock(painter: &egui::Painter, center: Pos2, size: f32, color: Color32, hole: Color32) {
+    let body = Rect::from_center_size(
+        center + Vec2::new(0.0, size * 0.18),
+        Vec2::new(size * 0.66, size * 0.52),
+    );
+    let radius = size * 0.24;
+    let shackle_center = Pos2::new(center.x, center.y - size * 0.02);
+    let mut points = Vec::new();
+    for step in 0..=12 {
+        let angle = std::f32::consts::PI + std::f32::consts::PI * (step as f32 / 12.0);
+        points.push(Pos2::new(
+            shackle_center.x + angle.cos() * radius,
+            shackle_center.y + angle.sin() * radius,
+        ));
+    }
+    painter.add(egui::Shape::line(points, Stroke::new(size * 0.14, color)));
+    painter.rect_filled(body, CornerRadius::same(2), color);
+    painter.circle_filled(
+        Pos2::new(center.x, body.center().y),
+        (size * 0.08).max(1.0),
+        hole,
+    );
 }
 
 fn item_picker(app: &mut Shared, ui: &mut Ui, clip_bottom: f32) {
@@ -3435,6 +3666,31 @@ fn icon_button(ui: &mut Ui, kind: &str, tooltip: &str) -> Response {
                 Rect::from_center_size(c + Vec2::new(1.2, 1.6), Vec2::new(4.6, 3.2)),
                 CornerRadius::same(1),
                 color,
+            );
+        }
+        "code" => {
+            // Angle brackets with a slash: import / copy team planner code.
+            let c = rect.center();
+            let stroke = Stroke::new(1.4, color);
+            painter.line_segment(
+                [Pos2::new(c.x - 4.2, c.y - 4.6), Pos2::new(c.x - 8.0, c.y)],
+                stroke,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x - 8.0, c.y), Pos2::new(c.x - 4.2, c.y + 4.6)],
+                stroke,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x + 4.2, c.y - 4.6), Pos2::new(c.x + 8.0, c.y)],
+                stroke,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x + 8.0, c.y), Pos2::new(c.x + 4.2, c.y + 4.6)],
+                stroke,
+            );
+            painter.line_segment(
+                [Pos2::new(c.x + 1.8, c.y - 6.0), Pos2::new(c.x - 1.8, c.y + 6.0)],
+                stroke,
             );
         }
         "delete" => {

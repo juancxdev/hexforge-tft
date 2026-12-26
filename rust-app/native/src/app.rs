@@ -57,6 +57,10 @@ pub struct Shared {
     pub renaming: bool,
     pub rename_focus: bool,
     pub rename_backup: String,
+    /// Team planner code dialog (import / copy).
+    pub code_dialog_open: bool,
+    pub code_input: String,
+    pub code_focus: bool,
 }
 
 impl Shared {
@@ -106,6 +110,9 @@ impl Shared {
             renaming: false,
             rename_focus: false,
             rename_backup: String::new(),
+            code_dialog_open: false,
+            code_input: String::new(),
+            code_focus: false,
         }
     }
 
@@ -169,6 +176,40 @@ impl Shared {
     pub fn set_stage(&mut self, stage: StageId) {
         self.stage = stage;
         self.selected = None;
+        self.inherit_stage_if_empty();
+    }
+
+    /// An untouched, empty stage takes the previous stage's board so the player
+    /// does not have to re-enter the same units when moving to the next phase.
+    fn inherit_stage_if_empty(&mut self) {
+        let Some(comp) = self.state.comps.get(self.active) else {
+            return;
+        };
+        let current = comp.stages.get(self.stage);
+        if current.detached || current.filled() > 0 {
+            return;
+        }
+        let order = StageId::all();
+        let position = order.iter().position(|id| *id == self.stage).unwrap_or(0);
+        let source = order[..position].iter().rev().find_map(|id| {
+            let stage = comp.stages.get(*id);
+            if stage.filled() > 0 {
+                Some((*id, stage.board.clone()))
+            } else {
+                None
+            }
+        });
+        if let Some((from, board)) = source {
+            let target = self.state.comps[self.active].stages.get_mut(self.stage);
+            target.board = board;
+            self.toast(
+                format!(
+                    "Tablero heredado de {}",
+                    crate::theme::stage_short(from.as_str())
+                ),
+                false,
+            );
+        }
     }
 
     /// Drops an in-progress inline rename and restores the stored name.
@@ -379,6 +420,10 @@ impl Shared {
             if self.selected == Some(index) {
                 self.selected = None;
             }
+            // Removing the last unit means the stage was emptied on purpose.
+            if self.stage_ref().filled() == 0 {
+                self.stage_mut().detached = true;
+            }
             self.mark_dirty();
         }
     }
@@ -429,9 +474,70 @@ impl Shared {
         let stage = self.stage;
         let st = self.comp_mut().stages.get_mut(stage);
         st.board = model::empty_board();
+        st.detached = true;
         self.selected = None;
         self.mark_dirty();
         self.toast("Etapa limpiada", false);
+    }
+
+    /// Imports a TFT team planner code (e.g. `0240e...TFTSet19`).
+    /// `as_new_comp` creates a composition with the decoded champions; otherwise
+    /// the missing champions are placed on the current stage.
+    pub fn import_team_code(&mut self, raw: &str, as_new_comp: bool) -> Result<String, String> {
+        let champions = self.data.decode_team_code(raw)?;
+        let slugs: Vec<String> = champions.iter().map(|c| c.slug.clone()).collect();
+        if as_new_comp {
+            let carry = champions
+                .iter()
+                .max_by_key(|c| c.cost)
+                .map(|c| c.name.clone())
+                .unwrap_or_else(|| "equipo".to_string());
+            let mut comp = Comp::new(&format!("Equipo {carry}"));
+            for (index, slug) in slugs.iter().enumerate().take(model::BOARD_SIZE) {
+                comp.stages.early.board[index] = Some(Unit::new(slug, 2, &[]));
+            }
+            self.state.comps.push(comp);
+            self.active = self.state.comps.len() - 1;
+            self.stage = StageId::Early;
+            self.selected = None;
+            self.drag = None;
+            self.renaming = false;
+            self.mark_dirty();
+            return Ok(format!(
+                "Composición importada: {} campeones",
+                slugs.len()
+            ));
+        }
+        let mut added = 0usize;
+        let mut board_full = false;
+        let board = &mut self.stage_mut().board;
+        let existing: Vec<String> = board
+            .iter()
+            .flatten()
+            .map(|unit| unit.champion_slug.clone())
+            .collect();
+        for slug in &slugs {
+            if existing.contains(slug) {
+                continue;
+            }
+            if let Some(cell) = board.iter().position(|slot| slot.is_none()) {
+                board[cell] = Some(Unit::new(slug, 2, &[]));
+                added += 1;
+            } else {
+                board_full = true;
+                break;
+            }
+        }
+        if added == 0 {
+            return Err(if board_full {
+                "El tablero está lleno".to_string()
+            } else {
+                "Esos campeones ya están en la etapa".to_string()
+            });
+        }
+        self.stage_mut().detached = true;
+        self.mark_dirty();
+        Ok(format!("{added} campeones añadidos a la etapa"))
     }
 
     pub fn move_or_swap(&mut self, from: usize, to: usize) {

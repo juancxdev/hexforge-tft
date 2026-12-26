@@ -4063,16 +4063,17 @@ fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
     );
 
     let right_w = if has_text { 28.0 } else { 32.0 };
-    let edit_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + 38.0, rect.top() + 1.0),
-        Pos2::new(rect.right() - right_w, rect.bottom() - 1.0),
+    let edit_rect = Rect::from_min_size(
+        Pos2::new(rect.left() + 38.0, rect.top() + 2.0),
+        Vec2::new(
+            (rect.right() - right_w) - (rect.left() + 38.0),
+            rect.height() - 4.0,
+        ),
     );
-    let mut child = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(edit_rect)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
-    let edit = child.add(
+    // `put` fills the whole rect and the TextEdit centers its text vertically
+    // inside it (same look as the default singleline inputs).
+    let edit = ui.put(
+        edit_rect,
         egui::TextEdit::singleline(&mut app.search)
             .id(field_id)
             .frame(egui::Frame::NONE)
@@ -4084,7 +4085,8 @@ fn picker_search(app: &mut Shared, ui: &mut Ui, rect: Rect) {
                     .color(MUTED),
             )
             .margin(Margin::ZERO)
-            .desired_width(edit_rect.width()),
+            .align(Align2::LEFT_CENTER)
+            .min_size(edit_rect.size()),
     );
     if box_resp.clicked() && !edit.has_focus() {
         ui.ctx().memory_mut(|m| m.request_focus(field_id));
@@ -4988,9 +4990,10 @@ fn danger_button(ui: &mut Ui, text: &str) -> Response {
     response
 }
 
-/// Square outline red close button for modal headers.
+/// Outline red close button for modal headers (same look as the delete-comp
+/// icon: dark square, red X, red border on hover).
 fn danger_close_button(ui: &mut Ui) -> Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
     let hovered = response.hovered();
     if hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -4998,44 +5001,38 @@ fn danger_close_button(ui: &mut Ui) -> Response {
     let painter = ui.painter();
     painter.rect_filled(
         rect,
-        CornerRadius::same(9),
+        CornerRadius::same(10),
         if hovered {
-            alpha(RED, 34)
+            CARD_ACTIVE
         } else {
             Color32::from_rgb(23, 26, 31)
         },
     );
     painter.rect_stroke(
         rect,
-        CornerRadius::same(9),
+        CornerRadius::same(10),
         Stroke::new(
             1.0,
             if hovered {
-                alpha(RED, 210)
+                alpha(RED, 150)
             } else {
-                alpha(RED, 120)
+                Color32::from_rgb(38, 42, 49)
             },
         ),
         StrokeKind::Inside,
     );
     let color = if hovered {
-        Color32::from_rgb(255, 130, 130)
+        Color32::from_rgb(255, 120, 120)
     } else {
         RED
     };
     let c = rect.center();
     painter.line_segment(
-        [
-            c + Vec2::new(-4.5, -4.5),
-            c + Vec2::new(4.5, 4.5),
-        ],
+        [c + Vec2::new(-4.5, -4.5), c + Vec2::new(4.5, 4.5)],
         Stroke::new(1.7, color),
     );
     painter.line_segment(
-        [
-            c + Vec2::new(4.5, -4.5),
-            c + Vec2::new(-4.5, 4.5),
-        ],
+        [c + Vec2::new(4.5, -4.5), c + Vec2::new(-4.5, 4.5)],
         Stroke::new(1.7, color),
     );
     response

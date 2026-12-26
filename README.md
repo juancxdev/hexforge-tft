@@ -51,8 +51,8 @@ iconos reales, incluidos en el repositorio.
   Componentes, Artefactos, Emblemas) y **recomendados** como iconos.
   - Los objetos normales se pueden repetir (hasta 3 veces, p. ej. 3× Guinsoo); los
     **artefactos** y los **radiantes** no se pueden repetir.
-  - Los botones de cerrar del modal y `Quitar del tablero` usan un estilo **outline rojo**,
-    como el de eliminar composición.
+  - `Quitar del tablero` usa un estilo **outline rojo** y el botón de cerrar del modal es un
+    icono oscuro con **X roja** y borde rojo al pasar el ratón, como el de eliminar composición.
   - **Clic en un objeto** equipado lo convierte en **Radiante** (`Radiante · Nombre`, se guarda
     como `radiant:<slug>` y se ve con marco dorado); clic de nuevo lo devuelve a normal. La **x**
     pequeña encima de cada ranura lo quita.

@@ -57,6 +57,9 @@ pub fn draw(app: &mut Shared, ui: &mut egui::Ui) {
     if app.unit_modal.is_some() {
         unit_modal(app, &ctx);
     }
+    if app.op_modal_open {
+        op_condition_modal(app, &ctx);
+    }
     drag_ghost(app, &ctx);
     if ctx.input(|i| i.pointer.any_released()) {
         app.finish_drag();
@@ -1589,37 +1592,178 @@ fn inspector(app: &mut Shared, ui: &mut Ui) {
     ui.add_space(10.0);
 
     let (empty, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 64.0), Sense::hover());
-    let painter = ui.painter();
-    painter.rect_filled(empty, CornerRadius::same(12), PANEL_2);
-    painter.rect_stroke(
-        empty,
-        CornerRadius::same(12),
-        Stroke::new(1.0, BORDER_SOFT),
-        StrokeKind::Inside,
-    );
-    painter.text(
-        Pos2::new(empty.left() + 14.0, empty.top() + 12.0),
-        Align2::LEFT_TOP,
-        "?",
-        FontId::proportional(17.0),
-        GOLD,
-    );
-    painter.text(
-        Pos2::new(empty.left() + 42.0, empty.top() + 13.0),
-        Align2::LEFT_TOP,
-        "Sin selección",
-        bold(11.5),
-        TEXT_SOFT,
-    );
-    painter.text(
-        Pos2::new(empty.left() + 42.0, empty.top() + 32.0),
-        Align2::LEFT_TOP,
-        "Haz clic en una unidad para configurarla",
-        FontId::proportional(9.0),
-        MUTED,
-    );
+    {
+        let painter = ui.painter();
+        painter.rect_filled(empty, CornerRadius::same(12), PANEL_2);
+        painter.rect_stroke(
+            empty,
+            CornerRadius::same(12),
+            Stroke::new(1.0, BORDER_SOFT),
+            StrokeKind::Inside,
+        );
+        painter.text(
+            Pos2::new(empty.left() + 14.0, empty.top() + 12.0),
+            Align2::LEFT_TOP,
+            "?",
+            FontId::proportional(17.0),
+            GOLD,
+        );
+        painter.text(
+            Pos2::new(empty.left() + 42.0, empty.top() + 13.0),
+            Align2::LEFT_TOP,
+            "Sin selección",
+            bold(11.5),
+            TEXT_SOFT,
+        );
+        painter.text(
+            Pos2::new(empty.left() + 42.0, empty.top() + 32.0),
+            Align2::LEFT_TOP,
+            "Haz clic en una unidad para configurarla",
+            FontId::proportional(9.0),
+            MUTED,
+        );
+    }
     ui.add_space(14.0);
 
+    // ---- OP condition (champion of the final comp + key item)
+    ui.horizontal(|ui| {
+        section_bar_colored(ui, VIOLET);
+        ui.label(RichText::new("CONDICIÓN OP").font(bold(9.5)).color(MUTED));
+    });
+    ui.add_space(8.0);
+    match app.level_ref().op_condition.clone() {
+        Some(cond) => {
+            let champ_name = app
+                .data
+                .champion(&cond.champion)
+                .map(|champ| champ.name.clone())
+                .unwrap_or_else(|| cond.champion.clone());
+            let item_label = app.data.item_label(&cond.item);
+            let base = crate::data::item_base(&cond.item).to_string();
+            let radiant = crate::data::is_radiant_item(&cond.item);
+            let cost = app
+                .data
+                .champion(&cond.champion)
+                .map(|champ| champ.cost)
+                .unwrap_or(1);
+            let item_desc = app
+                .data
+                .item(&base)
+                .map(|item| item.description.clone())
+                .unwrap_or_default();
+            Frame::new()
+                .fill(PANEL_2)
+                .stroke(Stroke::new(1.0, alpha(GOLD, 80)))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::symmetric(10, 9))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let (hex_rect, hex_resp) =
+                            ui.allocate_exact_size(Vec2::new(34.0, 38.6), Sense::hover());
+                        {
+                            let painter = ui.painter();
+                            let coil = cost_color(cost);
+                            crate::hex::fill(painter, hex_rect, alpha(coil, 55));
+                            if let Some(texture) = app.assets.champion(ui.ctx(), &cond.champion) {
+                                crate::hex::image(painter, texture.id(), hex_rect, 1.07, Color32::WHITE);
+                            } else {
+                                crate::hex::fill(painter, hex_rect, coil);
+                            }
+                            crate::hex::stroke(painter, hex_rect, Stroke::new(1.2, alpha(coil, 220)));
+                        }
+                        hex_resp.on_hover_text(champ_name.clone());
+                        ui.add_space(2.0);
+                        ui.label(RichText::new("+").size(11.0).color(MUTED));
+                        ui.add_space(2.0);
+                        let (item_rect, item_resp) =
+                            ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                        {
+                            let painter = ui.painter();
+                            painter.rect_filled(
+                                item_rect,
+                                CornerRadius::same(8),
+                                if radiant {
+                                    alpha(GOLD, 22)
+                                } else {
+                                    Color32::from_rgb(16, 20, 27)
+                                },
+                            );
+                            painter.rect_stroke(
+                                item_rect,
+                                CornerRadius::same(8),
+                                Stroke::new(
+                                    if radiant { 1.5 } else { 1.0 },
+                                    if radiant {
+                                        alpha(GOLD_BRIGHT, 170)
+                                    } else {
+                                        BORDER_SOFT
+                                    },
+                                ),
+                                StrokeKind::Inside,
+                            );
+                            if let Some(texture) = app.assets.item(ui.ctx(), &base) {
+                                painter.image(
+                                    texture.id(),
+                                    item_rect.shrink(4.0),
+                                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                    if radiant {
+                                        Color32::from_rgb(255, 244, 214)
+                                    } else {
+                                        Color32::WHITE
+                                    },
+                                );
+                            }
+                        }
+                        item_resp.on_hover_text(format!("{item_label}\n\n{item_desc}").trim().to_string());
+                        ui.add_space(4.0);
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(champ_name).font(bold(10.5)).color(TEXT));
+                            ui.label(
+                                RichText::new(clip_text(&item_label, 22))
+                                    .size(9.0)
+                                    .color(if radiant { GOLD_BRIGHT } else { TEXT_SOFT }),
+                            );
+                        });
+                    });
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ghost_button(ui, "Cambiar").clicked() {
+                            app.open_op_modal();
+                        }
+                        if ghost_button(ui, "Quitar").clicked() {
+                            app.clear_op_condition();
+                        }
+                    });
+                });
+        }
+        None => {
+            Frame::new()
+                .fill(PANEL_2)
+                .stroke(Stroke::new(1.0, BORDER_SOFT))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new("Sin condición OP").font(bold(10.5)).color(TEXT_SOFT));
+                    ui.add_space(2.0);
+                    ui.label(
+                        RichText::new(
+                            "Elige un campeón de la compo final y el objeto clave que la hace OP.",
+                        )
+                        .size(9.0)
+                        .color(MUTED),
+                    );
+                    ui.add_space(6.0);
+                    if ghost_button(ui, "Configurar condición OP").clicked() {
+                        app.open_op_modal();
+                    }
+                });
+        }
+    }
+    ui.add_space(12.0);
+
+    // ---- Notes
     let mut level_notes = app.level_ref().notes.clone();
     ui.label(
         RichText::new("Notas del nivel")
@@ -2029,7 +2173,7 @@ fn variant_badge_rect(rect: Rect) -> Rect {
         rect.center().x + rect.width() * 0.30,
         rect.center().y - rect.height() * 0.30,
     );
-    Rect::from_center_size(center, Vec2::splat(size))
+    Rect::from_center_size(center, Vec2::new(size * 0.88, size))
 }
 
 fn level_tabs(app: &mut Shared, ui: &Ui, rect: Rect) {
@@ -2286,8 +2430,11 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
                     .fill(alpha(GOLD, 14))
                     .stroke(Stroke::new(1.0, alpha(GOLD, 70)))
                     .corner_radius(CornerRadius::same(9))
-                    .inner_margin(Margin::symmetric(9, 7))
+                    .inner_margin(Margin::symmetric(10, 8))
                     .show(ui, |ui| {
+                        // Full width of the dialog, text wraps inside it.
+                        let full = ui.available_width();
+                        ui.set_min_width(full);
                         ui.horizontal(|ui| {
                             let (rect, _) =
                                 ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
@@ -2295,7 +2442,10 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
                             ui.label(RichText::new("DESBLOQUEO").font(bold(9.0)).color(GOLD));
                         });
                         ui.add_space(2.0);
-                        ui.label(RichText::new(unlock).size(10.0).color(TEXT_SOFT));
+                        ui.add(
+                            egui::Label::new(RichText::new(unlock).size(10.0).color(TEXT_SOFT))
+                                .wrap_mode(egui::TextWrapMode::Wrap),
+                        );
                     });
             }
 
@@ -2315,175 +2465,221 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
                 });
             });
 
+            // ---- Items: horizontal slots like on the board.
             ui.add_space(10.0);
             ui.label(RichText::new("OBJETOS").font(bold(9.0)).color(MUTED));
-            ui.add_space(5.0);
+            ui.add_space(6.0);
+            let slot_size = 64.0;
+            let slot_gap = 14.0;
+            let (row_rect, _) = ui.allocate_exact_size(
+                Vec2::new(ui.available_width(), slot_size + 20.0),
+                Sense::hover(),
+            );
+            let mut toggle_slot: Option<usize> = None;
+            let mut remove_slot: Option<usize> = None;
             for slot in 0..3 {
-                let current = unit.items.get(slot).cloned();
-                match current {
+                let slot_rect = Rect::from_min_size(
+                    Pos2::new(
+                        row_rect.left() + slot as f32 * (slot_size + slot_gap),
+                        row_rect.top() + 4.0,
+                    ),
+                    Vec2::splat(slot_size),
+                );
+                match unit.items.get(slot).cloned() {
                     Some(slug) => {
-                        let radiant = crate::data::is_radiant_item(&slug);
                         let base = crate::data::item_base(&slug).to_string();
+                        let radiant = crate::data::is_radiant_item(&slug);
                         let label = app.data.item_label(&slug);
-                        let (rect, _) = ui.allocate_exact_size(
-                            Vec2::new(ui.available_width(), 38.0),
-                            Sense::hover(),
-                        );
-                        {
-                            let painter = ui.painter();
-                            painter.rect_filled(
-                                rect,
-                                CornerRadius::same(9),
-                                if radiant {
-                                    alpha(GOLD, 22)
-                                } else {
-                                    Color32::from_rgb(16, 20, 27)
-                                },
-                            );
-                            painter.rect_stroke(
-                                rect,
-                                CornerRadius::same(9),
-                                Stroke::new(
-                                    1.0,
-                                    if radiant {
-                                        alpha(GOLD_BRIGHT, 140)
-                                    } else {
-                                        BORDER_SOFT
-                                    },
-                                ),
-                                StrokeKind::Inside,
-                            );
-                            let icon_rect = Rect::from_min_size(
-                                Pos2::new(rect.left() + 6.0, rect.center().y - 13.0),
-                                Vec2::splat(26.0),
-                            );
-                            if let Some(texture) = app.assets.item(ui.ctx(), &base) {
-                                painter.image(
-                                    texture.id(),
-                                    icon_rect,
-                                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                                    if radiant {
-                                        Color32::from_rgb(255, 244, 214)
-                                    } else {
-                                        Color32::WHITE
-                                    },
-                                );
-                            }
-                            if radiant {
-                                painter.rect_stroke(
-                                    icon_rect,
-                                    CornerRadius::same(3),
-                                    Stroke::new(1.4, GOLD_BRIGHT),
-                                    StrokeKind::Inside,
-                                );
-                            }
-                            painter.text(
-                                Pos2::new(rect.left() + 40.0, rect.center().y),
-                                Align2::LEFT_CENTER,
-                                clip_text(&label, 34),
-                                FontId::proportional(11.0),
-                                if radiant { GOLD_BRIGHT } else { TEXT_SOFT },
-                            );
-                        }
-                        let mut removed = false;
                         let can_radiant = app.data.can_be_radiant(&base);
-                        let remove_rect = Rect::from_min_size(
-                            Pos2::new(rect.right() - 60.0, rect.center().y - 11.0),
-                            Vec2::new(54.0, 22.0),
+                        let response = ui.interact(
+                            slot_rect,
+                            ui.id().with(("unit_item_slot", slot)),
+                            Sense::click(),
                         );
-                        if ui
-                            .put(
-                                remove_rect,
-                                egui::Button::new(RichText::new("Quitar").size(9.5).color(RED))
-                                    .fill(Color32::TRANSPARENT)
-                                    .stroke(Stroke::NONE),
-                            )
-                            .clicked()
-                        {
-                            removed = true;
+                        let hovered = response.hovered();
+                        if can_radiant && hovered {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
-                        if can_radiant {
-                            let toggle_rect = Rect::from_min_size(
-                                Pos2::new(rect.right() - 146.0, rect.center().y - 11.0),
-                                Vec2::new(80.0, 22.0),
-                            );
-                            let toggle = egui::Button::new(
-                                RichText::new("Radiante")
-                                    .size(9.5)
-                                    .color(if radiant { GOLD_DEEP } else { GOLD }),
-                            )
-                            .fill(if radiant { GOLD } else { PANEL_3 })
-                            .stroke(Stroke::new(
-                                1.0,
-                                if radiant { GOLD } else { alpha(GOLD, 90) },
-                            ))
-                            .corner_radius(CornerRadius::same(7));
-                            if ui.put(toggle_rect, toggle).clicked() {
-                                app.toggle_radiant(index, slot);
-                            }
-                        }
-                        if removed {
-                            app.remove_item(index, slot);
-                        }
-                    }
-                    None => {
-                        let (rect, _) = ui.allocate_exact_size(
-                            Vec2::new(ui.available_width(), 38.0),
-                            Sense::hover(),
-                        );
                         let painter = ui.painter();
                         painter.rect_filled(
-                            rect,
-                            CornerRadius::same(9),
-                            Color32::from_rgb(16, 20, 27),
+                            slot_rect,
+                            CornerRadius::same(10),
+                            if radiant {
+                                alpha(GOLD, 22)
+                            } else if hovered && can_radiant {
+                                PANEL_3
+                            } else {
+                                Color32::from_rgb(16, 20, 27)
+                            },
                         );
                         painter.rect_stroke(
-                            rect,
-                            CornerRadius::same(9),
+                            slot_rect,
+                            CornerRadius::same(10),
+                            Stroke::new(
+                                if radiant { 1.6 } else { 1.0 },
+                                if radiant {
+                                    alpha(GOLD_BRIGHT, 170)
+                                } else if hovered && can_radiant {
+                                    alpha(GOLD, 130)
+                                } else {
+                                    BORDER_SOFT
+                                },
+                            ),
+                            StrokeKind::Inside,
+                        );
+                        if let Some(texture) = app.assets.item(ui.ctx(), &base) {
+                            painter.image(
+                                texture.id(),
+                                slot_rect.shrink(9.0),
+                                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                if radiant {
+                                    Color32::from_rgb(255, 244, 214)
+                                } else {
+                                    Color32::WHITE
+                                },
+                            );
+                        }
+                        painter.text(
+                            Pos2::new(slot_rect.center().x, slot_rect.bottom() + 11.0),
+                            Align2::CENTER_CENTER,
+                            clip_text(&label, 12),
+                            bold(8.5),
+                            if radiant { GOLD_BRIGHT } else { TEXT_SOFT },
+                        );
+                        // Small X button floating on top of the slot.
+                        let x_rect = Rect::from_center_size(
+                            Pos2::new(slot_rect.right() - 3.0, slot_rect.top() + 3.0),
+                            Vec2::splat(18.0),
+                        );
+                        let x_response = ui.interact(
+                            x_rect,
+                            ui.id().with(("unit_item_remove", slot)),
+                            Sense::click(),
+                        );
+                        let x_hovered = x_response.hovered();
+                        if x_hovered {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        }
+                        let xp = ui.painter();
+                        xp.circle_filled(
+                            x_rect.center(),
+                            9.0,
+                            if x_hovered {
+                                alpha(RED, 240)
+                            } else {
+                                Color32::from_rgb(9, 12, 18)
+                            },
+                        );
+                        xp.circle_stroke(
+                            x_rect.center(),
+                            9.0,
+                            Stroke::new(
+                                1.0,
+                                if x_hovered {
+                                    RED
+                                } else {
+                                    Color32::from_rgb(96, 102, 114)
+                                },
+                            ),
+                        );
+                        xp.text(
+                            x_rect.center(),
+                            Align2::CENTER_CENTER,
+                            "x",
+                            bold(10.0),
+                            if x_hovered { Color32::WHITE } else { TEXT_SOFT },
+                        );
+                        if x_response.clicked() {
+                            remove_slot = Some(slot);
+                        } else if response.clicked() && can_radiant {
+                            toggle_slot = Some(slot);
+                        }
+                        let mut tip = format!(
+                            "{}\n{}",
+                            label,
+                            app.data
+                                .item(&base)
+                                .map(|item| item.description.clone())
+                                .unwrap_or_default()
+                        );
+                        if can_radiant {
+                            tip.push_str(if radiant {
+                                "\n\nClic para volver a objeto normal."
+                            } else {
+                                "\n\nClic para hacerlo Radiante."
+                            });
+                        } else {
+                            tip.push_str("\n\nLos artefactos y emblemas no pueden ser radiantos.");
+                        }
+                        response.on_hover_text(tip.trim().to_string());
+                    }
+                    None => {
+                        let painter = ui.painter();
+                        painter.rect_filled(
+                            slot_rect,
+                            CornerRadius::same(10),
+                            Color32::from_rgb(14, 17, 23),
+                        );
+                        painter.rect_stroke(
+                            slot_rect,
+                            CornerRadius::same(10),
                             Stroke::new(1.0, BORDER_SOFT),
                             StrokeKind::Inside,
                         );
                         painter.text(
-                            Pos2::new(rect.left() + 12.0, rect.center().y),
-                            Align2::LEFT_CENTER,
-                            format!("Objeto {} · vacío", slot + 1),
-                            FontId::proportional(10.0),
+                            slot_rect.center(),
+                            Align2::CENTER_CENTER,
+                            "+",
+                            FontId::proportional(16.0),
+                            Color32::from_rgb(68, 76, 90),
+                        );
+                        painter.text(
+                            Pos2::new(slot_rect.center().x, slot_rect.bottom() + 11.0),
+                            Align2::CENTER_CENTER,
+                            format!("Objeto {}", slot + 1),
+                            FontId::proportional(8.5),
                             MUTED_2,
                         );
                     }
                 }
-                ui.add_space(4.0);
+            }
+            if let Some(slot) = remove_slot {
+                app.remove_item(index, slot);
+            }
+            if let Some(slot) = toggle_slot {
+                app.toggle_radiant(index, slot);
             }
             ui.label(
                 RichText::new(
-                    "Los objetos normales se pueden repetir (hasta 3 veces). Los artefactos y los radiantos no.",
+                    "Clic en un objeto para hacerlo Radiante y en la x para quitarlo. Los objetos normales se pueden repetir (hasta 3 veces); los artefactos y los radiantos no.",
                 )
                 .size(9.0)
                 .color(MUTED_2),
             );
 
+            // ---- Add item: grid like the bank picker.
             ui.add_space(10.0);
             ui.label(RichText::new("AÑADIR OBJETO").font(bold(9.0)).color(MUTED));
-            ui.add_space(5.0);
+            ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut app.unit_item_search)
-                        .hint_text("Buscar objeto…")
-                        .desired_width(220.0),
+                        .hint_text("Buscar objeto...")
+                        .desired_width(210.0),
                 );
-                let categories = [
+                ui.add_space(2.0);
+                for (value, label) in [
                     ("completed", "Completos"),
                     ("component", "Componentes"),
                     ("artifact", "Artefactos"),
                     ("emblem", "Emblemas"),
-                ];
-                for (value, label) in categories {
+                ] {
                     if chip(ui, label, app.unit_item_category == value).clicked() {
                         app.unit_item_category = value.to_string();
                     }
                 }
             });
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             let query = app.unit_item_search.trim().to_lowercase();
             let category = app.unit_item_category.clone();
             let mut list: Vec<&'static crate::data::Item> = app
@@ -2499,80 +2695,47 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
                 .collect();
             list.sort_by(|a, b| a.name.cmp(&b.name));
             let mut pick: Option<String> = None;
+            let width = ui.available_width();
+            let columns = (((width + 8.0) / 64.0).floor() as usize).max(1);
             egui::ScrollArea::vertical()
                 .id_salt("unit_modal_items")
-                .max_height(150.0)
+                .max_height(168.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
+                    ui.set_width(width);
                     if list.is_empty() {
-                        ui.label(RichText::new("Sin objetos").size(10.0).color(MUTED_2));
-                    }
-                    for item in list {
-                        let (row, response) = ui.allocate_exact_size(
-                            Vec2::new(ui.available_width(), 28.0),
-                            Sense::click(),
+                        ui.label(
+                            RichText::new("Sin objetos con ese filtro.")
+                                .size(10.0)
+                                .color(MUTED_2),
                         );
-                        let hovered = response.hovered();
-                        let painter = ui.painter();
-                        painter.rect_filled(
-                            row,
-                            CornerRadius::same(7),
-                            if hovered {
-                                PANEL_3
-                            } else {
-                                Color32::from_rgb(16, 20, 27)
-                            },
-                        );
-                        painter.rect_stroke(
-                            row,
-                            CornerRadius::same(7),
-                            Stroke::new(
-                                1.0,
-                                if hovered {
-                                    alpha(GOLD, 80)
-                                } else {
-                                    BORDER_SOFT
-                                },
-                            ),
-                            StrokeKind::Inside,
-                        );
-                        let icon_rect = Rect::from_min_size(
-                            Pos2::new(row.left() + 5.0, row.center().y - 10.0),
-                            Vec2::splat(20.0),
-                        );
-                        if let Some(texture) = app.assets.item(ui.ctx(), &item.slug) {
-                            painter.image(
-                                texture.id(),
-                                icon_rect,
-                                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                                Color32::WHITE,
-                            );
-                        }
-                        painter.text(
-                            Pos2::new(row.left() + 32.0, row.center().y),
-                            Align2::LEFT_CENTER,
-                            &item.name,
-                            FontId::proportional(10.5),
-                            if hovered { TEXT } else { TEXT_SOFT },
-                        );
-                        if response.clicked() {
-                            pick = Some(item.slug.clone());
-                        }
-                        if !item.description.is_empty() {
-                            response.on_hover_text(item.description.clone());
-                        }
-                        ui.add_space(2.0);
+                    } else {
+                        egui::Grid::new("unit_modal_items_grid")
+                            .num_columns(columns)
+                            .spacing([8.0, 6.0])
+                            .show(ui, |ui| {
+                                for (i, item) in list.iter().enumerate() {
+                                    if item_tile(app, ui, item, 56.0, false).clicked() {
+                                        pick = Some(item.slug.clone());
+                                    }
+                                    if (i + 1) % columns == 0 {
+                                        ui.end_row();
+                                    }
+                                }
+                            });
                     }
                 });
             if let Some(slug) = pick {
                 app.equip_item(Some(index), &slug);
             }
 
+            // ---- Recommended items: icon tiles.
             if !champ.recommended.is_empty() {
-                ui.add_space(8.0);
-                ui.label(RichText::new("Recomendados").size(9.5).color(MUTED));
-                ui.add_space(4.0);
+                ui.add_space(10.0);
+                ui.label(RichText::new("RECOMENDADOS").font(bold(9.0)).color(MUTED));
+                ui.add_space(5.0);
                 ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
                     for slug in &champ.recommended {
                         let Some(item) = app.data.item(slug) else {
                             continue;
@@ -2581,23 +2744,62 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
                             .items
                             .iter()
                             .any(|entry| crate::data::item_base(entry) == slug.as_str());
-                        let response = ui.add(
-                            egui::Button::new(
-                                RichText::new(clip_text(&item.name, 20))
-                                    .size(9.5)
-                                    .color(if equipped { GREEN } else { TEXT_SOFT }),
-                            )
-                            .fill(if equipped { alpha(GREEN, 22) } else { PANEL_3 })
-                            .stroke(Stroke::new(
-                                1.0,
-                                if equipped { alpha(GREEN, 90) } else { BORDER },
-                            ))
-                            .corner_radius(CornerRadius::same(7)),
+                        let (rect, response) =
+                            ui.allocate_exact_size(Vec2::splat(42.0), Sense::click());
+                        let hovered = response.hovered();
+                        if hovered {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        }
+                        let painter = ui.painter();
+                        painter.rect_filled(
+                            rect,
+                            CornerRadius::same(9),
+                            if equipped {
+                                alpha(GREEN, 20)
+                            } else if hovered {
+                                PANEL_3
+                            } else {
+                                Color32::from_rgb(16, 20, 27)
+                            },
+                        );
+                        painter.rect_stroke(
+                            rect,
+                            CornerRadius::same(9),
+                            Stroke::new(
+                                if equipped { 1.5 } else { 1.0 },
+                                if equipped {
+                                    alpha(GREEN, 170)
+                                } else if hovered {
+                                    alpha(GOLD, 130)
+                                } else {
+                                    BORDER_SOFT
+                                },
+                            ),
+                            StrokeKind::Inside,
+                        );
+                        if let Some(texture) = app.assets.item(ui.ctx(), slug) {
+                            painter.image(
+                                texture.id(),
+                                rect.shrink(6.0),
+                                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                Color32::WHITE,
+                            );
+                        }
+                        let tip = format!(
+                            "{} · {}\n\n{}",
+                            item.name,
+                            if equipped {
+                                "equipado (clic para añadir otra copia)"
+                            } else {
+                                "recomendado (clic para equipar)"
+                            },
+                            item.description
                         );
                         if response.clicked() {
                             let slug = slug.clone();
                             app.equip_item(Some(index), &slug);
                         }
+                        response.on_hover_text(tip.trim().to_string());
                     }
                 });
             }
@@ -2610,7 +2812,7 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
                 .add(
                     egui::TextEdit::multiline(&mut note)
                         .desired_rows(2)
-                        .hint_text("Nota del campeón…")
+                        .hint_text("Nota del campeón...")
                         .desired_width(f32::INFINITY),
                 )
                 .changed()
@@ -2627,6 +2829,392 @@ fn unit_modal(app: &mut Shared, ctx: &egui::Context) {
     if close {
         app.unit_modal = None;
         app.selected = None;
+    }
+}
+
+/// Compact item tile (icon + clipped name) used by the modal item grids.
+fn item_tile(
+    app: &mut Shared,
+    ui: &mut Ui,
+    item: &'static crate::data::Item,
+    width: f32,
+    selected: bool,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 64.0), Sense::click());
+    let hovered = response.hovered();
+    if hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let painter = ui.painter();
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(9),
+        if selected {
+            alpha(GOLD, 22)
+        } else if hovered {
+            PANEL_3
+        } else {
+            Color32::from_rgb(16, 20, 27)
+        },
+    );
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(9),
+        Stroke::new(
+            if selected { 1.5 } else { 1.0 },
+            if selected {
+                alpha(GOLD, 170)
+            } else if hovered {
+                alpha(GOLD, 140)
+            } else {
+                BORDER_SOFT
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    let icon = Rect::from_center_size(
+        Pos2::new(rect.center().x, rect.top() + 27.0),
+        Vec2::splat(34.0),
+    );
+    if let Some(texture) = app.assets.item(ui.ctx(), &item.slug) {
+        painter.image(
+            texture.id(),
+            icon,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    }
+    painter.text(
+        Pos2::new(rect.center().x, rect.bottom() - 11.0),
+        Align2::CENTER_CENTER,
+        clip_text(&item.name, 9),
+        bold(8.0),
+        if selected {
+            GOLD_BRIGHT
+        } else if hovered {
+            TEXT
+        } else {
+            TEXT_SOFT
+        },
+    );
+    let builds = item
+        .builds_from
+        .iter()
+        .filter_map(|slug| app.data.item(slug).map(|i| i.name.clone()))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    let mut tooltip = item.name.clone();
+    if !builds.is_empty() {
+        tooltip.push_str(&format!("\n{builds}"));
+    }
+    if !item.description.is_empty() {
+        tooltip.push_str(&format!("\n\n{}", item.description));
+    }
+    response.on_hover_text(tooltip)
+}
+
+/// "Condición OP" dialog: pick a champion of the final comp and the key item.
+fn op_condition_modal(app: &mut Shared, ctx: &egui::Context) {
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.close_op_modal();
+        return;
+    }
+    let final_level = app
+        .comp()
+        .levels
+        .last()
+        .map(|level| level.level)
+        .unwrap_or(model::MIN_LEVEL);
+    let mut final_champs: Vec<(String, String, u8)> = Vec::new();
+    if let Some(level) = app.comp().levels.last() {
+        for unit in level.board.iter().flatten() {
+            if final_champs
+                .iter()
+                .any(|(slug, _, _)| slug == &unit.champion_slug)
+            {
+                continue;
+            }
+            if let Some(champ) = app.data.champion(&unit.champion_slug) {
+                final_champs.push((champ.slug.clone(), champ.name.clone(), champ.cost));
+            }
+        }
+    }
+
+    let frame = Frame::new()
+        .fill(PANEL_2)
+        .stroke(Stroke::new(1.0, alpha(GOLD, 70)))
+        .corner_radius(CornerRadius::same(16))
+        .inner_margin(Margin::symmetric(18, 16));
+
+    let mut close = false;
+    let mut save = false;
+    let mut clear = false;
+
+    egui::Modal::new(egui::Id::new("op_condition_modal"))
+        .backdrop_color(Color32::from_black_alpha(150))
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(640.0);
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("CONDICIÓN OP").font(bold(9.0)).color(GOLD));
+                    ui.label(
+                        RichText::new("¿Qué hace OP a tu composición?")
+                            .font(bold(14.0))
+                            .color(TEXT),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("x").size(12.0).color(MUTED))
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::NONE)
+                                .min_size(Vec2::splat(22.0)),
+                        )
+                        .clicked()
+                    {
+                        close = true;
+                    }
+                });
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(format!(
+                    "Elige un campeón de la compo final (Nv {final_level}) y el objeto (emblema, artefacto o el que sea) que la hace OP."
+                ))
+                .size(10.0)
+                .color(MUTED),
+            );
+            ui.add_space(10.0);
+
+            // ---- 1) Champion of the final comp
+            ui.label(
+                RichText::new("1 · CAMPEÓN DE LA COMPO FINAL")
+                    .font(bold(9.0))
+                    .color(MUTED),
+            );
+            ui.add_space(5.0);
+            if final_champs.is_empty() {
+                ui.label(
+                    RichText::new("La compo final todavía no tiene campeones.")
+                        .size(10.0)
+                        .color(MUTED_2),
+                );
+            } else {
+                let current_champ = app.op_modal_champion.clone();
+                let mut picked: Option<String> = None;
+                let max_h = if final_champs.len() > 9 { 112.0 } else { 76.0 };
+                egui::ScrollArea::vertical()
+                    .id_salt("op_modal_champs")
+                    .max_height(max_h)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                            for (slug, name, cost) in &final_champs {
+                                let selected = current_champ.as_deref() == Some(slug.as_str());
+                                let (rect, response) =
+                                    ui.allocate_exact_size(Vec2::new(66.0, 74.0), Sense::click());
+                                let hovered = response.hovered();
+                                if hovered {
+                                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                }
+                                let painter = ui.painter();
+                                painter.rect_filled(
+                                    rect,
+                                    CornerRadius::same(9),
+                                    if selected {
+                                        alpha(GOLD, 22)
+                                    } else if hovered {
+                                        PANEL_3
+                                    } else {
+                                        Color32::from_rgb(16, 20, 27)
+                                    },
+                                );
+                                painter.rect_stroke(
+                                    rect,
+                                    CornerRadius::same(9),
+                                    Stroke::new(
+                                        if selected { 1.5 } else { 1.0 },
+                                        if selected {
+                                            alpha(GOLD, 160)
+                                        } else if hovered {
+                                            alpha(GOLD, 70)
+                                        } else {
+                                            BORDER_SOFT
+                                        },
+                                    ),
+                                    StrokeKind::Inside,
+                                );
+                                let hex_rect = Rect::from_center_size(
+                                    Pos2::new(rect.center().x, rect.top() + 29.0),
+                                    Vec2::new(32.0, 36.4),
+                                );
+                                let coil = cost_color(*cost);
+                                crate::hex::fill(painter, hex_rect, alpha(coil, 55));
+                                if let Some(texture) = app.assets.champion(ui.ctx(), slug) {
+                                    crate::hex::image(painter, texture.id(), hex_rect, 1.07, Color32::WHITE);
+                                } else {
+                                    crate::hex::fill(painter, hex_rect, coil);
+                                }
+                                crate::hex::stroke(
+                                    painter,
+                                    hex_rect,
+                                    Stroke::new(
+                                        if selected { 1.7 } else { 1.0 },
+                                        if selected { GOLD_BRIGHT } else { alpha(coil, 210) },
+                                    ),
+                                );
+                                painter.text(
+                                    Pos2::new(rect.center().x, rect.bottom() - 10.0),
+                                    Align2::CENTER_CENTER,
+                                    clip_text(name, 10),
+                                    bold(8.5),
+                                    if selected { GOLD_BRIGHT } else { TEXT_SOFT },
+                                );
+                                if response.clicked() {
+                                    picked = Some(slug.clone());
+                                }
+                            }
+                        });
+                    });
+                if let Some(slug) = picked {
+                    app.op_modal_champion = Some(slug);
+                }
+            }
+            ui.add_space(10.0);
+
+            // ---- 2) Key item
+            ui.label(RichText::new("2 · OBJETO CLAVE").font(bold(9.0)).color(MUTED));
+            ui.add_space(5.0);
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut app.op_modal_search)
+                        .hint_text("Buscar objeto...")
+                        .desired_width(200.0),
+                );
+                ui.add_space(2.0);
+                for (value, label) in [
+                    ("", "Todos"),
+                    ("artifact", "Artefactos"),
+                    ("emblem", "Emblemas"),
+                    ("completed", "Completos"),
+                    ("component", "Componentes"),
+                ] {
+                    if chip(ui, label, app.op_modal_category == value).clicked() {
+                        app.op_modal_category = value.to_string();
+                    }
+                }
+            });
+            ui.add_space(8.0);
+            let query = app.op_modal_search.trim().to_lowercase();
+            let category = app.op_modal_category.clone();
+            let mut list: Vec<&'static crate::data::Item> = app
+                .data
+                .items
+                .iter()
+                .filter(|item| category.is_empty() || item.category == category)
+                .filter(|item| {
+                    query.is_empty()
+                        || item.name.to_lowercase().contains(&query)
+                        || item.description.to_lowercase().contains(&query)
+                })
+                .collect();
+            list.sort_by(|a, b| a.name.cmp(&b.name));
+            let width = ui.available_width();
+            let columns = (((width + 8.0) / 64.0).floor() as usize).max(1);
+            let current_item = app.op_modal_item.clone();
+            let mut picked: Option<String> = None;
+            egui::ScrollArea::vertical()
+                .id_salt("op_modal_items")
+                .max_height(168.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.set_width(width);
+                    if list.is_empty() {
+                        ui.label(
+                            RichText::new("Sin objetos con ese filtro.")
+                                .size(10.0)
+                                .color(MUTED_2),
+                        );
+                    } else {
+                        egui::Grid::new("op_modal_items_grid")
+                            .num_columns(columns)
+                            .spacing([8.0, 6.0])
+                            .show(ui, |ui| {
+                                for (i, item) in list.iter().enumerate() {
+                                    let selected =
+                                        current_item.as_deref() == Some(item.slug.as_str());
+                                    if item_tile(app, ui, item, 56.0, selected).clicked() {
+                                        picked = Some(item.slug.clone());
+                                    }
+                                    if (i + 1) % columns == 0 {
+                                        ui.end_row();
+                                    }
+                                }
+                            });
+                    }
+                });
+            if let Some(slug) = picked {
+                app.op_modal_item = Some(slug);
+            }
+
+            // ---- Summary + actions
+            ui.add_space(10.0);
+            let champ_name = app
+                .op_modal_champion
+                .as_deref()
+                .and_then(|slug| app.data.champion(slug))
+                .map(|champ| champ.name.clone());
+            let item_name = app
+                .op_modal_item
+                .as_deref()
+                .map(|slug| app.data.item_label(slug));
+            let summary = match (champ_name, item_name) {
+                (Some(champ), Some(item)) => format!("Condición OP: {champ} + {item}"),
+                (Some(champ), None) => format!("{champ} + (elige un objeto)"),
+                (None, Some(item)) => format!("(elige un campeón) + {item}"),
+                (None, None) => "Elige un campeón y un objeto".to_string(),
+            };
+            let can_save = app.op_modal_champion.is_some() && app.op_modal_item.is_some();
+            ui.label(
+                RichText::new(clip_text(&summary, 70))
+                    .font(bold(10.5))
+                    .color(if can_save { GOLD_BRIGHT } else { MUTED }),
+            );
+            ui.add_space(8.0);
+            let has_existing = app.level_ref().op_condition.is_some();
+            ui.horizontal(|ui| {
+                if has_existing && ghost_button(ui, "Quitar condición").clicked() {
+                    clear = true;
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let save_button = egui::Button::new(
+                        RichText::new("Guardar condición")
+                            .font(bold(10.0))
+                            .color(if can_save { GOLD_DEEP } else { MUTED }),
+                    )
+                    .fill(if can_save { GOLD } else { PANEL_3 })
+                    .stroke(Stroke::new(1.0, if can_save { GOLD } else { BORDER }))
+                    .corner_radius(CornerRadius::same(8))
+                    .min_size(Vec2::new(132.0, 30.0));
+                    if ui.add_enabled(can_save, save_button).clicked() {
+                        save = true;
+                    }
+                    if ghost_button(ui, "Cancelar").clicked() {
+                        close = true;
+                    }
+                });
+            });
+        });
+
+    if clear {
+        app.clear_op_condition();
+    } else if save {
+        app.save_op_condition();
+    } else if close {
+        app.close_op_modal();
     }
 }
 
@@ -2967,9 +3555,10 @@ fn rail_comp_card(
         );
     } else {
         let mut x = card_rect.left() + 9.0;
-        let top = card_rect.top() + 30.0;
+        let top = card_rect.top() + 27.0;
+        // Same 0.88 width/height ratio as the board hexes so portraits never squash.
         for (slug, swapped) in units.iter().take(9) {
-            let icon = Rect::from_min_size(Pos2::new(x, top), Vec2::new(22.0, 19.0));
+            let icon = Rect::from_min_size(Pos2::new(x, top), Vec2::new(20.0, 22.7));
             let cost = data.champion(slug).map(|champion| champion.cost).unwrap_or(1);
             let coil = cost_color(cost);
             crate::hex::fill(painter, icon, alpha(coil, 55));
@@ -2990,7 +3579,7 @@ fn rail_comp_card(
                     },
                 ),
             );
-            x += 21.0;
+            x += 19.0;
         }
     }
     response
@@ -3839,7 +4428,8 @@ fn champion_card(app: &mut Shared, ui: &mut Ui, champ: &crate::data::Champion, c
         return;
     }
     let color = cost_color(champ.cost);
-    let hovered = response.hovered();
+    let modal_open = app.modal_open();
+    let hovered = response.hovered() && !modal_open;
     let clip = ui.clip_rect();
     let painter = ui.painter().with_clip_rect(Rect::from_min_max(
         clip.min,
@@ -3950,7 +4540,9 @@ fn champion_card(app: &mut Shared, ui: &mut Ui, champ: &crate::data::Champion, c
         ),
         None => format!("{} · {}g\n{}", champ.name, champ.cost, trait_names),
     };
-    response.on_hover_text(tooltip);
+    if !modal_open {
+        response.on_hover_text(tooltip);
+    }
 }
 
 fn draw_lock(painter: &egui::Painter, center: Pos2, size: f32, color: Color32, hole: Color32) {
@@ -4024,7 +4616,8 @@ fn item_card(app: &mut Shared, ui: &mut Ui, item: &crate::data::Item, clip_botto
     if !ui.is_rect_visible(rect) || rect.top() >= clip_bottom {
         return;
     }
-    let hovered = response.hovered();
+    let modal_open = app.modal_open();
+    let hovered = response.hovered() && !modal_open;
     let clip = ui.clip_rect();
     let painter = ui.painter().with_clip_rect(Rect::from_min_max(
         clip.min,
@@ -4086,7 +4679,9 @@ fn item_card(app: &mut Shared, ui: &mut Ui, item: &crate::data::Item, clip_botto
     if !item.description.is_empty() {
         tooltip.push_str(&format!("\n\n{}", item.description));
     }
-    response.on_hover_text(tooltip);
+    if !modal_open {
+        response.on_hover_text(tooltip);
+    }
 }
 // ---------------------------------------------------------------- overlays
 

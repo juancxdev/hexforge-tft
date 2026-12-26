@@ -61,6 +61,16 @@ pub struct LevelVariant {
     pub swaps: Vec<VariantSwap>,
 }
 
+/// "OP condition": a champion of the comp plus the key item (artifact, emblem,
+/// radiant item, etc.) that makes the composition OP.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct OpCondition {
+    #[serde(default)]
+    pub champion: String,
+    #[serde(default)]
+    pub item: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CompLevel {
     #[serde(default = "default_level")]
@@ -77,6 +87,9 @@ pub struct CompLevel {
     pub notes: String,
     #[serde(default)]
     pub variants: Vec<LevelVariant>,
+    /// Champion + key item that makes this level's comp OP.
+    #[serde(default)]
+    pub op_condition: Option<OpCondition>,
 }
 
 fn default_level() -> u8 {
@@ -107,6 +120,7 @@ impl CompLevel {
             board: empty_board(),
             notes: String::new(),
             variants: Vec::new(),
+            op_condition: None,
         }
     }
 
@@ -320,6 +334,9 @@ impl State {
                             }
                     });
                 }
+                level.op_condition = level.op_condition.take().filter(|cond| {
+                    data.champion(&cond.champion).is_some() && data.item_any(&cond.item).is_some()
+                });
             }
             comp.levels.sort_by_key(|level| level.level);
             let mut seen_levels: Vec<u8> = Vec::new();

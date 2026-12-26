@@ -69,6 +69,12 @@ pub struct Shared {
     pub code_focus: bool,
     /// Level chooser dialog.
     pub add_level_open: bool,
+    /// "Condición OP" dialog: champion of the final comp + key item.
+    pub op_modal_open: bool,
+    pub op_modal_champion: Option<String>,
+    pub op_modal_item: Option<String>,
+    pub op_modal_search: String,
+    pub op_modal_category: String,
 }
 
 impl Shared {
@@ -121,6 +127,11 @@ impl Shared {
             code_input: String::new(),
             code_focus: false,
             add_level_open: false,
+            op_modal_open: false,
+            op_modal_champion: None,
+            op_modal_item: None,
+            op_modal_search: String::new(),
+            op_modal_category: String::new(),
         }
     }
 
@@ -196,6 +207,7 @@ impl Shared {
             self.selected = None;
             self.preview_variant = None;
             self.unit_modal = None;
+            self.op_modal_open = false;
         }
     }
 
@@ -226,13 +238,15 @@ impl Shared {
                     entry.board.clone(),
                     entry.variants.clone(),
                     entry.notes.clone(),
+                    entry.op_condition.clone(),
                 )
             });
         let mut new_level = CompLevel::new(level);
-        if let Some((board, variants, notes)) = source {
+        if let Some((board, variants, notes, op_condition)) = source {
             new_level.board = board;
             new_level.variants = variants;
             new_level.notes = notes;
+            new_level.op_condition = op_condition;
         }
         self.comp_mut().levels.push(new_level);
         self.comp_mut().levels.sort_by_key(|entry| entry.level);
@@ -245,6 +259,7 @@ impl Shared {
         self.selected = None;
         self.preview_variant = None;
         self.unit_modal = None;
+        self.op_modal_open = false;
         self.mark_dirty();
         self.toast(format!("Nivel {level} añadido"), false);
     }
@@ -264,6 +279,7 @@ impl Shared {
         self.selected = None;
         self.preview_variant = None;
         self.unit_modal = None;
+        self.op_modal_open = false;
         self.mark_dirty();
         self.toast(format!("Nivel {number} eliminado"), false);
     }
@@ -297,6 +313,7 @@ impl Shared {
         self.preview_variant = Some(count);
         self.selected = None;
         self.unit_modal = None;
+        self.op_modal_open = false;
         self.mark_dirty();
         self.toast(
             "Variante añadida: elige una unidad del tablero y luego un campeón del banco para reemplazarla",
@@ -400,6 +417,56 @@ impl Shared {
         self.unit_item_category = "completed".to_string();
     }
 
+    /// True while any modal dialog is on screen; background widgets use it to
+    /// avoid hover highlights/tooltips leaking above the dialog.
+    pub fn modal_open(&self) -> bool {
+        self.unit_modal.is_some()
+            || self.add_level_open
+            || self.code_dialog_open
+            || self.sidebar_search_open
+            || self.op_modal_open
+    }
+
+    /// Opens the "Condición OP" dialog pre-filled with the current level's data.
+    pub fn open_op_modal(&mut self) {
+        let current = self.level_ref().op_condition.clone();
+        self.op_modal_champion = current.as_ref().map(|cond| cond.champion.clone());
+        self.op_modal_item = current.as_ref().map(|cond| cond.item.clone());
+        self.op_modal_search.clear();
+        self.op_modal_category = String::new();
+        self.op_modal_open = true;
+    }
+
+    pub fn close_op_modal(&mut self) {
+        self.op_modal_open = false;
+    }
+
+    pub fn save_op_condition(&mut self) {
+        let (Some(champion), Some(item)) =
+            (self.op_modal_champion.clone(), self.op_modal_item.clone())
+        else {
+            self.toast("Elige un campeón y un objeto", true);
+            return;
+        };
+        let Some(champ) = self.data.champion(&champion) else {
+            return;
+        };
+        let label = self.data.item_label(&item);
+        self.level_mut().op_condition = Some(model::OpCondition { champion, item });
+        self.op_modal_open = false;
+        self.mark_dirty();
+        self.toast(format!("Condición OP: {} + {}", champ.name, label), false);
+    }
+
+    pub fn clear_op_condition(&mut self) {
+        self.level_mut().op_condition = None;
+        self.op_modal_open = false;
+        self.op_modal_champion = None;
+        self.op_modal_item = None;
+        self.mark_dirty();
+        self.toast("Condición OP eliminada", false);
+    }
+
     /// Drops an in-progress inline rename and restores the stored name.
     fn cancel_rename(&mut self) {
         if self.renaming {
@@ -422,6 +489,7 @@ impl Shared {
         self.preview_variant = None;
         self.unit_modal = None;
         self.add_level_open = false;
+        self.op_modal_open = false;
         self.level_index = 0;
         let comp_id = self.state.comps[index].id.clone();
         self.state.settings.last_comp_id = Some(comp_id);
@@ -435,6 +503,7 @@ impl Shared {
         self.level_index = 0;
         self.preview_variant = None;
         self.unit_modal = None;
+        self.op_modal_open = false;
         self.selected = None;
         self.mark_dirty();
         self.toast("Composición creada", false);

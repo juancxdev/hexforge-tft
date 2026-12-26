@@ -43,13 +43,19 @@ iconos reales, incluidos en el repositorio.
     hexágono dorado o clic derecho sobre la unidad. Si se quita un campeón de la compo main,
     los reemplazos de variante que lo usaban se limpian solos.
 - **Modal de campeón**: al hacer clic en una unidad del tablero (en la compo main) se abre su
-  configuración: estrellas, **3 objetos**, nota del campeón, `Quitar del tablero`, búsqueda de
-  objetos por categoría (Completos, Componentes, Artefactos, Emblemas) y recomendados.
+  configuración: estrellas, **3 ranuras de objetos en horizontal**, nota del campeón,
+  `Quitar del tablero`, añadir objeto en **cuadrícula** (buscador + categorías Completos,
+  Componentes, Artefactos, Emblemas) y **recomendados** como iconos.
   - Los objetos normales se pueden repetir (hasta 3 veces, p. ej. 3× Guinsoo); los
     **artefactos** y los **radiantes** no se pueden repetir.
-  - Cualquier objeto completado o componente se puede marcar como **Radiante** (`Radiante ·
-    Nombre`): se guarda como `radiant:<slug>` y se muestra con marco dorado en el tablero y el
-    inventario.
+  - **Clic en un objeto** equipado lo convierte en **Radiante** (`Radiante · Nombre`, se guarda
+    como `radiant:<slug>` y se ve con marco dorado); clic de nuevo lo devuelve a normal. La **x**
+    pequeña encima de cada ranura lo quita.
+- **Condición OP** (en el panel Detalle): elige un **campeón de la compo final** (nivel más
+  alto) y el **objeto clave** (emblema, artefacto, completado…) que hace OP a la composición.
+  Se abre un modal con los campeones de la compo final, buscador y categorías de objetos; la
+  pareja se guarda por nivel (`op_condition`) y se muestra con sus iconos en Detalle. Al añadir
+  un nivel nuevo se copia la del nivel anterior y se puede cambiar o quitar.
 - **Unidades**: retrato recortado, estrellas, coste e items en la parte inferior. Arrastrar para
   mover o intercambiar, `Supr` o clic derecho para quitar.
 - **Banco** con pestañas Campeones/Objetos, buscador, filtro de coste y categoría de objeto.

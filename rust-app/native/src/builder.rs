@@ -2015,7 +2015,7 @@ fn ellipsize(
     "…".to_owned()
 }
 
-fn draw_star_badge(painter: &egui::Painter, center: Pos2, d: f32, stars: u8) {
+pub(crate) fn draw_star_badge(painter: &egui::Painter, center: Pos2, d: f32, stars: u8) {
     let color = Color32::from_rgb(255, 233, 168);
     painter.circle_filled(
         center,

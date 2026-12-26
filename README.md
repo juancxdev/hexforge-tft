@@ -66,9 +66,12 @@ iconos reales, incluidos en el repositorio.
 - **Sinergias** calculadas en vivo con icono, tier y descripción en el panel derecho; debajo
   queda la tarjeta de **Condición OP**. (Las notas de nivel y generales se quitaron del panel;
   la nota de cada campeón sigue en su modal.)
-- **Overlay**: ventana sin marco, transparente y siempre encima. Se arrastra desde el tirador,
-  muestra el campo hexagonal completo con hover por campeón (items necesarios y recomendados) y
-  permite ajustar opacidad del fondo y escala.
+- **Overlay**: ventana sin marco, transparente y siempre encima; se ajusta en alto al contenido
+  (sin hueco bajo el tablero). Se arrastra desde el tirador y muestra el campo hexagonal completo
+  con chips de nivel, estrellas en cada unidad (mismo badge que el tablero) e items. Al pasar el
+  ratón por un campeón: emblemas (rasgos), texto de **desbloqueo** si lo tiene, `Necesarios`
+  (items equipados) y `Recomendados` con la **receta** de cada objeto (`Componente + Componente`;
+  `Artefacto`/`Emblema` si no tiene receta). El botón de cerrar es opaco y visible.
 - **Fondo del body**: color `#171c24` con la ilustración de contenido al 80 %, sin deformar
   (por debajo de 1280 px de ancho se recorta por la derecha).
 

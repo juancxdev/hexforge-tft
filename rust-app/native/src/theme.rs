@@ -83,30 +83,6 @@ pub fn tier_label(tier: &str) -> &'static str {
 
 // ---------------------------------------------------------------- painting
 
-pub fn draw_star(painter: &Painter, center: Pos2, radius: f32, color: Color32) {
-    // Small four-point diamond: reads as a star at tiny sizes and is convex.
-    let r = radius;
-    let s = radius * 0.32;
-    let pts = vec![
-        center + Vec2::new(0.0, -r),
-        center + Vec2::new(s, 0.0),
-        center + Vec2::new(0.0, r),
-        center + Vec2::new(-s, 0.0),
-    ];
-    painter.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
-}
-
-pub fn draw_stars(painter: &Painter, center_x: f32, y: f32, count: u8, color: Color32) {
-    let size = 3.2;
-    let gap = 6.0;
-    let total = gap * (count.saturating_sub(1)) as f32;
-    let mut x = center_x - total / 2.0;
-    for _ in 0..count.min(3) {
-        draw_star(painter, Pos2::new(x, y), size, color);
-        x += gap;
-    }
-}
-
 pub fn draw_cost_badge(painter: &Painter, rect: Rect, cost: u8) {
     let c = cost_color(cost);
     painter.rect_filled(rect, CornerRadius::same(4), c);

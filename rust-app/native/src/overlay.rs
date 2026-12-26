@@ -45,6 +45,15 @@ pub fn draw(ui: &mut Ui, app: &mut Shared) {
     header(&mut child, app);
     child.add_space(3.0);
     let hovered = board(&mut child, app);
+    // Fit the overlay window to its content: no empty band below the board.
+    let used_h = (child.min_rect().bottom() - rect.top()) + 6.0;
+    let target_h = used_h.max(150.0);
+    if (rect.height() - target_h).abs() > 0.5 {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(
+            rect.width(),
+            target_h,
+        )));
+    }
     if let Some((index, cell_rect)) = hovered {
         tooltip(ui.ctx(), app, index, cell_rect, rect);
     }
@@ -105,14 +114,11 @@ fn header(ui: &mut Ui, app: &mut Shared) {
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let close = ui.add(
-                egui::Button::new(RichText::new("×").size(12.0).color(MUTED))
-                    .fill(Color32::TRANSPARENT)
-                    .stroke(Stroke::new(
-                        1.0,
-                        Color32::from_rgba_unmultiplied(255, 255, 255, 22),
-                    ))
-                    .corner_radius(CornerRadius::same(5))
-                    .min_size(Vec2::new(20.0, 20.0)),
+                egui::Button::new(RichText::new("×").size(13.0).color(TEXT).strong())
+                    .fill(Color32::from_rgb(30, 35, 46))
+                    .stroke(Stroke::new(1.0, Color32::from_rgb(92, 102, 120)))
+                    .corner_radius(CornerRadius::same(6))
+                    .min_size(Vec2::new(22.0, 22.0)),
             );
             if close.clicked() {
                 app.overlay_open = false;
@@ -272,22 +278,13 @@ fn draw_cell(
         Stroke::new(if hovered { 1.6 } else { 1.0 }, stroke_color),
     );
 
-    // Cost circle, top-left 3%.
-    let d = 11.0;
+    // Star badge at the top-left: identical badge to the builder board.
+    let d = (rect.width() * 0.42).clamp(16.0, 26.0);
     let center = Pos2::new(
-        rect.left() + rect.width() * 0.03 + d * 0.5,
-        rect.top() + rect.height() * 0.03 + d * 0.5,
+        rect.left() + 1.0 + d * 0.5,
+        rect.top() + 1.0 + d * 0.5,
     );
-    draw_cost_circle_alpha(painter, center, d, cost, opacity);
-
-    // Stars, top 5%.
-    draw_stars(
-        painter,
-        rect.center().x,
-        rect.top() + rect.height() * 0.05 + 2.5,
-        unit.star,
-        Color32::from_rgba_unmultiplied(255, 233, 168, (255.0 * opacity) as u8),
-    );
+    crate::builder::draw_star_badge(painter, center, d, unit.star);
 
     // Items, right-aligned at the bottom (CSS .ov-items-row).
     if !unit.items.is_empty() {
@@ -363,7 +360,7 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
         })
         .collect();
 
-    let width = 220.0f32;
+    let width = 280.0f32;
     let mut x = if cell.center().x < window.center().x {
         cell.right() + 6.0
     } else {
@@ -376,7 +373,7 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
     let mut y = cell.center().y - 105.0;
     y = y.clamp(
         window.top() + 4.0,
-        (window.bottom() - 210.0).max(window.top() + 4.0),
+        (window.bottom() - 200.0).max(window.top() + 4.0),
     );
 
     egui::Area::new(egui::Id::new("overlay_tooltip"))
@@ -394,7 +391,11 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
                 .inner_margin(Margin::same(6))
                 .show(ui, |ui| {
                     ui.set_max_width(width - 12.0);
+                    // Compact vertical rhythm so the whole card fits the overlay.
+                    ui.spacing_mut().item_spacing.y = 1.0;
 
+                    // Header: portrait, name and trait emblems. Cost is already
+                    // shown by the cell colours and stars live on the board.
                     ui.horizontal(|ui| {
                         let portrait = Rect::from_min_size(ui.cursor().min, Vec2::splat(34.0));
                         ui.allocate_space(Vec2::splat(34.0));
@@ -414,37 +415,35 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
                         }
                         ui.add_space(4.0);
                         ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 1.0;
+                            ui.spacing_mut().item_spacing.y = 2.0;
                             ui.label(RichText::new(&champ.name).size(12.0).color(TEXT).strong());
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 3.0;
-                                ui.label(
-                                    RichText::new(format!("{}g", champ.cost))
-                                        .size(9.0)
-                                        .color(MUTED),
-                                );
-                                let (stars_rect, _) =
-                                    ui.allocate_exact_size(Vec2::new(22.0, 9.0), Sense::hover());
-                                draw_stars(
-                                    &ui.painter(),
-                                    stars_rect.center().x,
-                                    stars_rect.center().y,
-                                    unit.star,
-                                    GOLD_BRIGHT,
-                                );
-                            });
+                            if !traits.is_empty() {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.spacing_mut().item_spacing = Vec2::new(3.0, 2.0);
+                                    for (slug, name, kind) in &traits {
+                                        let color = if kind == "class" { BLUE } else { VIOLET };
+                                        trait_chip(ui, app, slug, name, color);
+                                    }
+                                });
+                            }
                         });
                     });
 
-                    if !traits.is_empty() {
-                        ui.add_space(1.0);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = Vec2::new(3.0, 2.0);
-                            for (slug, name, kind) in &traits {
-                                let color = if kind == "class" { BLUE } else { VIOLET };
-                                trait_chip(ui, app, slug, name, color);
-                            }
-                        });
+                    if let Some(unlock) = champ
+                        .unlock
+                        .clone()
+                        .map(|text| text.trim().to_string())
+                        .filter(|text| !text.is_empty())
+                    {
+                        ui.add_space(3.0);
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("Desbloqueo: {unlock}"))
+                                    .size(8.5)
+                                    .color(GOLD),
+                            )
+                            .wrap_mode(egui::TextWrapMode::Wrap),
+                        );
                     }
 
                     section_label(ui, "Necesarios", &format!("{}/3", equipped.len()));
@@ -456,7 +455,7 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
                         );
                     } else {
                         for (slug, name) in &equipped {
-                            item_row(ui, app, slug, name, true);
+                            item_row(ui, app, slug, name);
                         }
                     }
 
@@ -469,11 +468,7 @@ fn tooltip(ctx: &egui::Context, app: &mut Shared, index: usize, cell: Rect, wind
                         );
                     } else {
                         for (slug, name) in &recommended {
-                            let is_equipped = unit
-                                .items
-                                .iter()
-                                .any(|s| crate::data::item_base(s) == slug.as_str());
-                            item_row(ui, app, slug, name, is_equipped);
+                            item_row(ui, app, slug, name);
                         }
                     }
                 });
@@ -520,9 +515,66 @@ fn section_label(ui: &mut Ui, title: &str, hint: &str) {
     });
 }
 
-fn item_row(ui: &mut Ui, app: &mut Shared, slug: &str, name: &str, equipped: bool) {
+/// Recipe to build an item: "Component + Component". Artifacts and emblems
+/// without a recipe fall back to a short category label.
+fn item_recipe(app: &Shared, slug: &str) -> (String, bool) {
+    let base = crate::data::item_base(slug);
+    let Some(item) = app.data.item(base) else {
+        return (String::new(), false);
+    };
+    if !item.builds_from.is_empty() {
+        let parts: Vec<String> = item
+            .builds_from
+            .iter()
+            .map(|part| {
+                app.data
+                    .item(part)
+                    .map(|component| component.name.clone())
+                    .unwrap_or_else(|| part.clone())
+            })
+            .collect();
+        return (parts.join(" + "), true);
+    }
+    let label = match item.category.as_str() {
+        "artifact" => "Artefacto",
+        "emblem" => "Emblema",
+        "component" => "Componente",
+        _ => "",
+    };
+    (label.to_string(), false)
+}
+
+/// Shortens `text` with a trailing dot until it fits `max_width`.
+fn fit_text(painter: &egui::Painter, text: &str, font: FontId, max_width: f32) -> String {
+    if max_width <= 0.0 {
+        return String::new();
+    }
+    let width = |value: &str| {
+        painter
+            .layout_no_wrap(value.to_string(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+    };
+    if width(text) <= max_width {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for ch in text.chars() {
+        let mut candidate = out.clone();
+        candidate.push(ch);
+        candidate.push('.');
+        if width(&candidate) > max_width {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push('.');
+    out
+}
+
+fn item_row(ui: &mut Ui, app: &mut Shared, slug: &str, name: &str) {
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 14.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 15.0), Sense::hover());
     let painter = ui.painter();
     let base = crate::data::item_base(slug);
     let radiant = crate::data::is_radiant_item(slug);
@@ -542,20 +594,48 @@ fn item_row(ui: &mut Ui, app: &mut Shared, slug: &str, name: &str, equipped: boo
             StrokeKind::Inside,
         );
     }
-    painter.text(
-        rect.left_center() + Vec2::new(17.0, 0.0),
-        Align2::LEFT_CENTER,
+    let name_font = FontId::proportional(9.0);
+    let recipe_font = FontId::proportional(8.0);
+    let (recipe, is_recipe) = item_recipe(app, slug);
+    let gap = 6.0;
+    let text_left = rect.left() + 17.0;
+    let text_right = rect.right() - 1.0;
+    let total = (text_right - text_left).max(0.0);
+    let recipe_text = fit_text(
+        painter,
+        &recipe,
+        recipe_font.clone(),
+        total * if is_recipe { 0.56 } else { 0.38 },
+    );
+    let recipe_w = if recipe_text.is_empty() {
+        0.0
+    } else {
+        painter
+            .layout_no_wrap(recipe_text.clone(), recipe_font.clone(), Color32::WHITE)
+            .size()
+            .x
+            + gap
+    };
+    let name_text = fit_text(
+        painter,
         name,
-        FontId::proportional(9.0),
+        name_font.clone(),
+        (total - recipe_w).max(0.0),
+    );
+    painter.text(
+        Pos2::new(text_left, rect.center().y),
+        Align2::LEFT_CENTER,
+        name_text,
+        name_font,
         if radiant { GOLD_BRIGHT } else { TEXT_SOFT },
     );
-    if equipped {
+    if !recipe_text.is_empty() {
         painter.text(
-            rect.right_center() + Vec2::new(-2.0, 0.0),
+            Pos2::new(text_right, rect.center().y),
             Align2::RIGHT_CENTER,
-            "OK",
-            FontId::proportional(7.5),
-            GREEN,
+            recipe_text,
+            recipe_font,
+            if is_recipe { MUTED } else { MUTED_2 },
         );
     }
 }

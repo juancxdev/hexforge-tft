@@ -2067,10 +2067,11 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
     );
 
     let level_count = app.comp().levels.len().max(1) as f32;
-    let available_tabs = (content_w - 194.0 - 92.0 - 20.0).max(96.0);
+    let tabs_left = head.left() + RAIL_W + 12.0;
+    let available_tabs = (head.right() - 92.0 - 16.0 - tabs_left).max(96.0);
     let tabs_w = (level_count * 56.0 + 34.0).clamp(110.0, available_tabs.min(430.0));
     let tabs_rect = Rect::from_min_size(
-        Pos2::new(head.left() + 194.0, head.top() + 4.0),
+        Pos2::new(tabs_left, head.top() + 4.0),
         Vec2::new(tabs_w, 28.0),
     );
     level_tabs(app, &child, tabs_rect);
@@ -2283,14 +2284,6 @@ fn variant_badge_rect(rect: Rect) -> Rect {
     Rect::from_center_size(center, Vec2::splat(size))
 }
 
-fn rail_text_width(ui: &Ui, text: &str, font: FontId) -> f32 {
-    ui.fonts_mut(|f| {
-        f.layout_no_wrap(text.to_owned(), font, Color32::WHITE)
-            .size()
-            .x
-    })
-}
-
 fn level_tabs(app: &mut Shared, ui: &Ui, rect: Rect) {
     let painter = ui.painter();
     painter.rect_filled(rect, CornerRadius::same(9), INPUT);
@@ -2404,7 +2397,7 @@ fn add_level_modal(app: &mut Shared, ctx: &egui::Context) {
             ui.add_space(6.0);
             ui.label(
                 RichText::new(
-                    "Elige el nivel que quieres planificar. Si es nuevo, su tablero empieza con una copia del nivel anterior.",
+                    "Elige el nivel que quieres planificar. Si es nuevo, empieza con una copia del nivel anterior (tablero, variantes y notas).",
                 )
                 .size(10.0)
                 .color(MUTED),
@@ -2452,67 +2445,23 @@ fn add_level_modal(app: &mut Shared, ctx: &egui::Context) {
 }
 
 fn level_rail(app: &mut Shared, ui: &mut Ui, rect: Rect) {
-    struct RailUnit {
-        slug: String,
-        cost: u8,
-    }
-    struct RailLevel {
-        number: u8,
-        level_up: String,
-        units: Vec<RailUnit>,
-        variants: Vec<String>,
-    }
-    #[derive(Clone, Copy)]
-    enum ChipAction {
-        Primary,
-        Variant(usize),
-        AddVariant,
-    }
-    struct RailChip {
-        label: String,
-        x: f32,
-        y: f32,
-        w: f32,
-        selected: bool,
-        action: ChipAction,
-    }
-
     let level_count = app.comp().levels.len().max(1);
-    let active_index = app.level_index.min(level_count - 1);
-    let levels: Vec<RailLevel> = app
-        .comp()
-        .levels
+    let level_index = app.level_index.min(level_count - 1);
+    let number = app.comp().levels[level_index].level;
+    let level_up = app.comp().levels[level_index].level_up.clone();
+    let rerolls = app.comp().levels[level_index].rerolls.clone();
+    let units = app.comp().levels[level_index].filled();
+    let variants: Vec<(String, usize)> = app.comp().levels[level_index]
+        .variants
         .iter()
-        .map(|level| RailLevel {
-            number: level.level,
-            level_up: level.level_up.clone(),
-            units: level
-                .board
-                .iter()
-                .flatten()
-                .map(|unit| RailUnit {
-                    slug: unit.champion_slug.clone(),
-                    cost: app
-                        .data
-                        .champion(&unit.champion_slug)
-                        .map(|champ| champ.cost)
-                        .unwrap_or(1),
-                })
-                .collect(),
-            variants: level
-                .variants
-                .iter()
-                .map(|variant| variant.name.clone())
-                .collect(),
-        })
+        .map(|variant| (variant.name.clone(), variant.swaps.len()))
         .collect();
-    let can_remove = levels.len() > 1;
+    let preview = app.preview_variant;
 
-    let mut picked_level: Option<usize> = None;
-    let mut remove_level: Option<usize> = None;
-    let mut variant_choice: Option<Option<usize>> = None;
-    let mut add_variant = false;
+    let mut choice: Option<Option<usize>> = None;
     let mut remove_variant: Option<usize> = None;
+    let mut add_variant = false;
+    let mut remove_current_level = false;
 
     let mut rail_ui = ui.new_child(
         egui::UiBuilder::new()
@@ -2525,322 +2474,266 @@ fn level_rail(app: &mut Shared, ui: &mut Ui, rect: Rect) {
         .auto_shrink([false, false])
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .show(&mut rail_ui, |ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(0.0, 6.0);
-            let width = ui.available_width();
-            let chip_font = bold(8.5);
-            let chip_h = 20.0;
-            for (index, level) in levels.iter().enumerate() {
-                let active = index == active_index;
-                let mut chips: Vec<RailChip> = Vec::new();
-                let mut chip_rows = 0usize;
-                if active {
-                    let mut entries: Vec<(String, bool, ChipAction)> = Vec::new();
-                    entries.push((
-                        "Principal".to_string(),
-                        app.preview_variant.is_none(),
-                        ChipAction::Primary,
-                    ));
-                    for (variant_index, name) in level.variants.iter().enumerate() {
-                        entries.push((
-                            name.clone(),
-                            app.preview_variant == Some(variant_index),
-                            ChipAction::Variant(variant_index),
-                        ));
-                    }
-                    if level.variants.len() < 3 {
-                        entries.push((
-                            "+ Variante".to_string(),
-                            false,
-                            ChipAction::AddVariant,
-                        ));
-                    }
-                    let mut cx = 0.0f32;
-                    let mut cy = 0.0f32;
-                    for (label, selected, action) in entries {
-                        let cw = (rail_text_width(ui, &label, chip_font.clone()) + 16.0).max(30.0);
-                        if cx > 0.0 && cx + cw > width - 18.0 {
-                            cx = 0.0;
-                            cy += chip_h + 4.0;
+            ui.set_width(rect.width());
+            ui.spacing_mut().item_spacing = Vec2::new(0.0, 0.0);
+
+            // Mini card: level-up stage and rerolls for the selected level.
+            Frame::new()
+                .fill(PANEL_2)
+                .stroke(Stroke::new(1.0, BORDER))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::symmetric(10, 9))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!("Subir a Nv {number}"))
+                                .font(bold(10.0))
+                                .color(TEXT_SOFT),
+                        );
+                        if level_count > 1 {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let button = ui.add(
+                                    egui::Button::new(
+                                        RichText::new("Quitar nivel").size(9.0).color(MUTED),
+                                    )
+                                    .fill(Color32::TRANSPARENT)
+                                    .stroke(Stroke::NONE),
+                                );
+                                if button.clicked() {
+                                    remove_current_level = true;
+                                }
+                                if button.hovered() {
+                                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                }
+                            });
                         }
-                        chips.push(RailChip {
-                            label,
-                            x: 8.0 + cx,
-                            y: 68.0 + cy,
-                            w: cw,
-                            selected,
-                            action,
+                    });
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new("FASE").font(bold(7.5)).color(MUTED_2));
+                            ui.add_space(2.0);
+                            Frame::new()
+                                .fill(INPUT)
+                                .stroke(Stroke::new(1.0, BORDER))
+                                .corner_radius(CornerRadius::same(8))
+                                .inner_margin(Margin::symmetric(7, 5))
+                                .show(ui, |ui| {
+                                    let mut value = level_up.clone();
+                                    let edit = ui.add(
+                                        egui::TextEdit::singleline(&mut value)
+                                            .id_salt("rail_level_up")
+                                            .font(bold(11.0))
+                                            .text_color(TEXT)
+                                            .frame(egui::Frame::NONE)
+                                            .margin(Margin::symmetric(0, 0))
+                                            .desired_width(44.0)
+                                            .hint_text("2-1"),
+                                    );
+                                    if edit.changed() {
+                                        let cleaned: String = value
+                                            .trim()
+                                            .chars()
+                                            .filter(|c| c.is_ascii_digit() || *c == '-')
+                                            .take(5)
+                                            .collect();
+                                        app.level_mut().level_up = cleaned;
+                                        app.mark_dirty();
+                                    }
+                                });
                         });
-                        cx += cw + 4.0;
-                    }
-                    chip_rows = (cy / (chip_h + 4.0)) as usize + 1;
-                }
-                let item_h = if active {
-                    68.0 + chip_rows as f32 * (chip_h + 4.0) + 6.0
-                } else {
-                    62.0
-                };
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new("REROLLS").font(bold(7.5)).color(MUTED_2));
+                            ui.add_space(2.0);
+                            Frame::new()
+                                .fill(INPUT)
+                                .stroke(Stroke::new(1.0, BORDER))
+                                .corner_radius(CornerRadius::same(8))
+                                .inner_margin(Margin::symmetric(7, 5))
+                                .show(ui, |ui| {
+                                    let mut value = rerolls.clone();
+                                    let edit = ui.add(
+                                        egui::TextEdit::singleline(&mut value)
+                                            .id_salt("rail_rerolls")
+                                            .font(bold(11.0))
+                                            .text_color(TEXT)
+                                            .frame(egui::Frame::NONE)
+                                            .margin(Margin::symmetric(0, 0))
+                                            .desired_width(34.0)
+                                            .hint_text("0"),
+                                    );
+                                    if edit.changed() {
+                                        let cleaned: String = value
+                                            .trim()
+                                            .chars()
+                                            .filter(|c| c.is_ascii_digit() || *c == '.')
+                                            .take(4)
+                                            .collect();
+                                        app.level_mut().rerolls = cleaned;
+                                        app.mark_dirty();
+                                    }
+                                });
+                        });
+                    });
+                });
 
-                let (item_rect, item_response) =
-                    ui.allocate_exact_size(Vec2::new(width, item_h), Sense::click());
-                let hovered = item_response.hovered() && !active;
-                let badge_rect = Rect::from_min_size(
-                    Pos2::new(item_rect.right() - 10.0 - 46.0, item_rect.top() + 7.0),
-                    Vec2::new(46.0, 18.0),
-                );
-                {
-                    let painter = ui.painter();
-                    painter.rect_filled(
-                        item_rect,
-                        CornerRadius::same(10),
-                        if active {
-                            alpha(GOLD, 14)
-                        } else if hovered {
-                            PANEL_3
-                        } else {
-                            Color32::from_rgb(16, 20, 27)
-                        },
-                    );
-                    painter.rect_stroke(
-                        item_rect,
-                        CornerRadius::same(10),
-                        Stroke::new(
-                            1.0,
-                            if active {
-                                alpha(GOLD, 100)
-                            } else if hovered {
-                                alpha(GOLD, 55)
-                            } else {
-                                BORDER_SOFT
-                            },
-                        ),
-                        StrokeKind::Inside,
-                    );
-                    painter.text(
-                        Pos2::new(item_rect.left() + 10.0, item_rect.top() + 8.0),
-                        Align2::LEFT_TOP,
-                        format!("Nivel {}", level.number),
-                        bold(11.5),
-                        if active { GOLD_BRIGHT } else { TEXT_SOFT },
-                    );
-                    painter.rect_filled(badge_rect, CornerRadius::same(6), PANEL_3);
-                    painter.rect_stroke(
-                        badge_rect,
-                        CornerRadius::same(6),
-                        Stroke::new(1.0, if active { alpha(GOLD, 110) } else { BORDER }),
-                        StrokeKind::Inside,
-                    );
-                    let arrow = Pos2::new(badge_rect.left() + 8.0, badge_rect.center().y);
-                    let arrow_color = if active { GOLD } else { MUTED };
-                    painter.line_segment(
-                        [arrow + Vec2::new(-3.0, 1.5), arrow + Vec2::new(0.0, -2.0)],
-                        Stroke::new(1.3, arrow_color),
-                    );
-                    painter.line_segment(
-                        [arrow + Vec2::new(0.0, -2.0), arrow + Vec2::new(3.0, 1.5)],
-                        Stroke::new(1.3, arrow_color),
-                    );
-                }
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                section_bar_colored(ui, GOLD);
+                ui.label(RichText::new("COMPO").font(bold(9.0)).color(MUTED));
+            });
+            ui.add_space(6.0);
 
-                if active {
-                    let edit_rect = Rect::from_min_max(
-                        Pos2::new(badge_rect.left() + 14.0, badge_rect.top() + 1.0),
-                        Pos2::new(badge_rect.right() - 2.0, badge_rect.bottom() - 1.0),
-                    );
-                    let mut edit_ui = ui.new_child(
-                        egui::UiBuilder::new()
-                            .max_rect(edit_rect)
-                            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-                    );
-                    let mut value = level.level_up.clone();
-                    let edit = edit_ui.add(
-                        egui::TextEdit::singleline(&mut value)
-                            .id_salt(("level_up_edit", index))
-                            .font(bold(8.5))
-                            .text_color(TEXT)
-                            .frame(egui::Frame::NONE)
-                            .margin(Margin::symmetric(0, 0))
-                            .desired_width(28.0)
-                            .hint_text("2-1"),
-                    );
-                    if edit.changed() {
-                        let cleaned: String = value
-                            .trim()
-                            .chars()
-                            .filter(|c| c.is_ascii_digit() || *c == '-')
-                            .take(5)
-                            .collect();
-                        app.level_mut().level_up = cleaned;
-                        app.mark_dirty();
-                    }
-                } else {
-                    let painter = ui.painter();
-                    let text = if level.level_up.is_empty() {
-                        "—".to_string()
-                    } else {
-                        level.level_up.clone()
-                    };
-                    painter.text(
-                        Pos2::new(badge_rect.left() + 21.0, badge_rect.center().y),
-                        Align2::LEFT_CENTER,
-                        text,
-                        bold(8.5),
-                        MUTED,
-                    );
-                }
-
-                // Remove-level cross (active level only, when more than one).
-                if active && can_remove {
-                    let x_rect = Rect::from_center_size(
-                        Pos2::new(badge_rect.left() - 12.0, item_rect.top() + 16.0),
-                        Vec2::splat(16.0),
-                    );
-                    let x_response =
-                        ui.interact(x_rect, ui.id().with(("remove_level", index)), Sense::click());
-                    let painter = ui.painter();
-                    if x_response.hovered() {
-                        painter.circle_filled(x_rect.center(), 8.0, alpha(RED, 70));
-                    }
-                    let c = x_rect.center();
-                    let col = if x_response.hovered() { RED } else { MUTED };
-                    painter.line_segment(
-                        [c + Vec2::new(-3.0, -3.0), c + Vec2::new(3.0, 3.0)],
-                        Stroke::new(1.3, col),
-                    );
-                    painter.line_segment(
-                        [c + Vec2::new(3.0, -3.0), c + Vec2::new(-3.0, 3.0)],
-                        Stroke::new(1.3, col),
-                    );
-                    if x_response.clicked() {
-                        remove_level = Some(index);
-                    }
-                }
-
-                // Champion mini hexes.
-                {
-                    let painter = ui.painter();
-                    let mut ax = item_rect.left() + 10.0;
-                    let aw = 22.0;
-                    let ah = 20.0;
-                    if level.units.is_empty() {
-                        painter.text(
-                            Pos2::new(item_rect.left() + 10.0, item_rect.top() + 43.0),
-                            Align2::LEFT_CENTER,
-                            "Sin campeones",
-                            FontId::proportional(9.0),
-                            MUTED_2,
-                        );
-                    }
-                    for unit in &level.units {
-                        if ax + aw > item_rect.right() - 6.0 {
-                            break;
-                        }
-                        let avatar = Rect::from_min_size(
-                            Pos2::new(ax, item_rect.top() + 32.0),
-                            Vec2::new(aw, ah),
-                        );
-                        let coil = cost_color(unit.cost);
-                        crate::hex::fill(painter, avatar, alpha(coil, 50));
-                        if let Some(texture) = app.assets.champion(ui.ctx(), &unit.slug) {
-                            crate::hex::image(painter, texture.id(), avatar, 1.07, Color32::WHITE);
-                        } else {
-                            crate::hex::fill(painter, avatar, coil);
-                        }
-                        crate::hex::stroke(painter, avatar, Stroke::new(1.0, alpha(coil, 210)));
-                        ax += aw + 3.0;
-                    }
-                }
-
-                // Variant chips (active level).
-                let mut chip_handled = false;
-                for (chip_index, chip) in chips.iter().enumerate() {
-                    let chip_rect = Rect::from_min_size(
-                        Pos2::new(item_rect.left() + chip.x, item_rect.top() + chip.y),
-                        Vec2::new(chip.w, chip_h),
-                    );
-                    let chip_response = ui.interact(
-                        chip_rect,
-                        ui.id().with(("variant_chip", index, chip_index)),
-                        Sense::click(),
-                    );
-                    let chip_hovered = chip_response.hovered();
-                    let painter = ui.painter();
-                    let bg = if chip.selected {
-                        GOLD
-                    } else if chip_hovered {
+            let width = ui.available_width();
+            let row = |ui: &mut Ui, label: &str, detail: &str, selected: bool| -> Response {
+                let (row_rect, response) =
+                    ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
+                let hovered = response.hovered();
+                let painter = ui.painter();
+                painter.rect_filled(
+                    row_rect,
+                    CornerRadius::same(9),
+                    if selected {
+                        alpha(GOLD, 20)
+                    } else if hovered {
                         PANEL_3
                     } else {
-                        PANEL_2
-                    };
-                    painter.rect_filled(chip_rect, CornerRadius::same(7), bg);
-                    painter.rect_stroke(
-                        chip_rect,
-                        CornerRadius::same(7),
-                        Stroke::new(
-                            1.0,
-                            if chip.selected {
-                                GOLD
-                            } else if chip_hovered {
-                                alpha(GOLD, 90)
-                            } else {
-                                BORDER_SOFT
-                            },
-                        ),
-                        StrokeKind::Inside,
-                    );
-                    painter.text(
-                        chip_rect.center(),
-                        Align2::CENTER_CENTER,
-                        &chip.label,
-                        chip_font.clone(),
-                        if chip.selected {
-                            GOLD_DEEP
-                        } else if chip_hovered {
-                            TEXT
+                        Color32::from_rgb(16, 20, 27)
+                    },
+                );
+                painter.rect_stroke(
+                    row_rect,
+                    CornerRadius::same(9),
+                    Stroke::new(
+                        1.0,
+                        if selected {
+                            alpha(GOLD, 110)
+                        } else if hovered {
+                            alpha(GOLD, 50)
                         } else {
-                            TEXT_SOFT
+                            BORDER_SOFT
                         },
+                    ),
+                    StrokeKind::Inside,
+                );
+                let dot = Pos2::new(row_rect.left() + 13.0, row_rect.center().y);
+                if selected {
+                    painter.circle_filled(dot, 4.0, GOLD);
+                    painter.circle_filled(dot, 1.6, GOLD_DEEP);
+                } else {
+                    painter.circle_stroke(
+                        dot,
+                        3.6,
+                        Stroke::new(1.3, if hovered { TEXT_SOFT } else { MUTED }),
                     );
-                    if chip_response.clicked() {
-                        chip_handled = true;
-                        match chip.action {
-                            ChipAction::Primary => variant_choice = Some(None),
-                            ChipAction::Variant(variant_index) => {
-                                variant_choice = Some(Some(variant_index))
-                            }
-                            ChipAction::AddVariant => add_variant = true,
-                        }
-                    } else if chip_response.secondary_clicked() {
-                        if let ChipAction::Variant(variant_index) = chip.action {
-                            chip_handled = true;
-                            remove_variant = Some(variant_index);
-                        }
-                    }
                 }
+                painter.text(
+                    Pos2::new(row_rect.left() + 24.0, row_rect.center().y),
+                    Align2::LEFT_CENTER,
+                    label,
+                    bold(10.0),
+                    if selected {
+                        GOLD_BRIGHT
+                    } else if hovered {
+                        TEXT
+                    } else {
+                        TEXT_SOFT
+                    },
+                );
+                if !detail.is_empty() {
+                    painter.text(
+                        Pos2::new(row_rect.right() - 9.0, row_rect.center().y),
+                        Align2::RIGHT_CENTER,
+                        detail,
+                        FontId::proportional(8.5),
+                        MUTED_2,
+                    );
+                }
+                response
+            };
 
-                if item_response.clicked() && !chip_handled && !active {
-                    picked_level = Some(index);
+            if row(ui, "Compo main", "", preview.is_none()).clicked() {
+                choice = Some(None);
+            }
+            ui.add_space(4.0);
+            for (variant_index, (name, swaps)) in variants.iter().enumerate() {
+                let detail = if *swaps == 1 {
+                    "1 cambio".to_string()
+                } else {
+                    format!("{swaps} cambios")
+                };
+                let response = row(ui, name, &detail, preview == Some(variant_index));
+                if response.clicked() {
+                    choice = Some(Some(variant_index));
+                } else if response.secondary_clicked() {
+                    remove_variant = Some(variant_index);
                 }
+                ui.add_space(4.0);
+            }
+
+            if units == 0 {
+                ui.add_space(2.0);
+                ui.label(
+                    RichText::new("Añade campeones a la compo main para crear variantes.")
+                        .size(9.0)
+                        .color(MUTED_2),
+                );
+            } else if variants.len() < 3 {
+                let (row_rect, response) =
+                    ui.allocate_exact_size(Vec2::new(width, 28.0), Sense::click());
+                let hovered = response.hovered();
+                let painter = ui.painter();
+                painter.rect_filled(
+                    row_rect,
+                    CornerRadius::same(9),
+                    if hovered { PANEL_3 } else { Color32::TRANSPARENT },
+                );
+                painter.rect_stroke(
+                    row_rect,
+                    CornerRadius::same(9),
+                    Stroke::new(1.0, if hovered { alpha(GOLD, 90) } else { BORDER }),
+                    StrokeKind::Inside,
+                );
+                painter.text(
+                    row_rect.center(),
+                    Align2::CENTER_CENTER,
+                    "+ Variante",
+                    bold(9.5),
+                    if hovered { GOLD_BRIGHT } else { GOLD },
+                );
+                if response.clicked() {
+                    add_variant = true;
+                }
+            }
+            if !variants.is_empty() {
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("Clic derecho en una variante para eliminarla.")
+                        .size(8.5)
+                        .color(MUTED_2),
+                );
             }
         });
 
+    if remove_current_level {
+        app.remove_level(level_index);
+        return;
+    }
     if let Some(index) = remove_variant {
         app.remove_variant(index);
     }
     if add_variant {
         app.add_variant();
     }
-    if let Some(choice) = variant_choice {
-        app.preview_variant = if choice.is_some() && app.preview_variant == choice {
+    if let Some(next) = choice {
+        app.preview_variant = if next.is_some() && app.preview_variant == next {
             None
         } else {
-            choice
+            next
         };
         app.selected = None;
-    }
-    if let Some(index) = remove_level {
-        app.remove_level(index);
-    } else if let Some(index) = picked_level {
-        app.set_level_index(index);
     }
 }
 

@@ -27,15 +27,19 @@ iconos reales, incluidos en el repositorio.
 - **Campeones con desbloqueo**: los que necesitan una condición llevan un candado en el banco;
   el tooltip y el inspector muestran cómo desbloquearlos.
 - **Construcción por niveles** (Nv 4…10): cada nivel tiene su propio tablero 7×4 hexagonal
-  (hexágonos reales, filas 2 y 4 escalonadas). Se añaden o quitan niveles con el `+` de las
-  pestañas o la `x` del nivel activo; un nivel nuevo empieza con una copia del nivel anterior
-  para solo editar las diferencias.
-- **Panel izquierdo del tablero (build por nivel)**: lista de niveles con la ronda en la que se
-  sube (`↑ 2-1`, editable en el nivel activo), los campeones de cada nivel y **variantes** por
-  nivel (`Principal`, `Variante 1`, …). Al elegir una variante, el campeón reemplazado se ve
-  atenuado y en la esquina superior derecha de su hexágono aparece el reemplazo; se define
-  seleccionando una unidad del tablero y luego un campeón del banco, y se quita con clic en el
-  hexágono dorado o clic derecho sobre la unidad. Clic derecho en una variante la elimina.
+  (hexágonos reales, filas 2 y 4 escalonadas). Las pestañas `Nv 4 | Nv 7 | … | +` están sobre el
+  tablero; `+` abre el selector de niveles. Un nivel nuevo empieza como **copia del nivel
+  anterior** (tablero, variantes y notas) para solo editar las diferencias, y los niveles
+  anteriores se conservan intactos. `Quitar nivel` (en la tarjeta lateral) elimina el nivel activo.
+- **Panel izquierdo del tablero**:
+  - Mini tarjeta del nivel activo con la **FASE** en la que se sube (`2-1`, `3-5`…) y los
+    **REROLLS** (editables).
+  - **COMPO**: `Compo main` (el tablero principal) y debajo sus **variantes** (`Variante 1`, …).
+    Solo se pueden crear variantes cuando la compo main tiene campeones; se eliminan con clic
+    derecho. Al elegir una variante, el campeón reemplazado se ve atenuado y en la esquina
+    superior derecha de su hexágono aparece el reemplazo; se define seleccionando una unidad del
+    tablero y luego un campeón del banco, y se quita con clic en el hexágono dorado o clic derecho
+    sobre la unidad.
 - **Unidades**: retrato recortado, estrellas, coste e items en la parte inferior. Arrastrar para
   mover o intercambiar, `Supr` o clic derecho para quitar.
 - **Banco** con pestañas Campeones/Objetos, buscador, filtro de coste y categoría de objeto.

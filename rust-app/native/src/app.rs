@@ -213,10 +213,18 @@ impl Shared {
             .iter()
             .filter(|entry| entry.level < level)
             .max_by_key(|entry| entry.level)
-            .map(|entry| entry.board.clone());
+            .map(|entry| {
+                (
+                    entry.board.clone(),
+                    entry.variants.clone(),
+                    entry.notes.clone(),
+                )
+            });
         let mut new_level = CompLevel::new(level);
-        if let Some(board) = source {
+        if let Some((board, variants, notes)) = source {
             new_level.board = board;
+            new_level.variants = variants;
+            new_level.notes = notes;
         }
         self.comp_mut().levels.push(new_level);
         self.comp_mut().levels.sort_by_key(|entry| entry.level);
@@ -264,6 +272,13 @@ impl Shared {
     pub fn add_variant(&mut self) {
         let len = self.comp().levels.len();
         let level = self.level_index.min(len.saturating_sub(1));
+        if self.comp().levels[level].filled() == 0 {
+            self.toast(
+                "Añade campeones a la compo principal antes de crear variantes",
+                true,
+            );
+            return;
+        }
         let count = self.comp().levels[level].variants.len();
         self.comp_mut().levels[level].variants.push(LevelVariant {
             name: format!("Variante {}", count + 1),
@@ -577,11 +592,15 @@ impl Shared {
     }
 
     pub fn remove_unit(&mut self, index: usize) {
-        let mut removed = false;
+        let mut taken: Option<Unit> = None;
         if let Some(slot) = self.level_mut().board.get_mut(index) {
-            removed = slot.take().is_some();
+            taken = slot.take();
         }
-        if removed {
+        if let Some(unit) = taken {
+            // Variant swaps that pointed at this champion no longer apply.
+            for variant in &mut self.level_mut().variants {
+                variant.swaps.retain(|swap| swap.from != unit.champion_slug);
+            }
             if self.selected == Some(index) {
                 self.selected = None;
             }

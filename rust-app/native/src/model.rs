@@ -68,6 +68,9 @@ pub struct CompLevel {
     /// Stage where this level should be reached (e.g. "2-1").
     #[serde(default)]
     pub level_up: String,
+    /// Average rerolls planned for this level (text, e.g. "2" or "2.5").
+    #[serde(default)]
+    pub rerolls: String,
     #[serde(default = "empty_board")]
     pub board: Vec<Option<Unit>>,
     #[serde(default)]
@@ -100,6 +103,7 @@ impl CompLevel {
         Self {
             level,
             level_up: default_level_up(level).to_string(),
+            rerolls: String::new(),
             board: empty_board(),
             notes: String::new(),
             variants: Vec::new(),
@@ -252,6 +256,12 @@ impl State {
                     label = default_level_up(level.level).to_string();
                 }
                 level.level_up = label;
+                level.rerolls = level
+                    .rerolls
+                    .chars()
+                    .filter(|c| c.is_ascii_digit() || *c == '.')
+                    .take(4)
+                    .collect();
                 level.board.resize(BOARD_SIZE, None);
                 level.board.truncate(BOARD_SIZE);
                 level.notes = truncate(&level.notes, 2000);

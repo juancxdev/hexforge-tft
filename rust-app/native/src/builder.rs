@@ -530,7 +530,8 @@ fn code_dialog(app: &mut Shared, ctx: &egui::Context) {
         });
 }
 
-fn tier_color(tier: &str) -> Color32 {
+/// Colour for a meta-comp tier (S / A / B / C).
+fn comp_tier_color(tier: &str) -> Color32 {
     match tier {
         "S" => GOLD_BRIGHT,
         "A" => VIOLET,
@@ -663,7 +664,7 @@ fn templates_modal(app: &mut Shared, ctx: &egui::Context) {
                             Pos2::new(row.left() + 24.0, row.center().y),
                             Vec2::splat(30.0),
                         );
-                        let tc = tier_color(&tpl.tier);
+                        let tc = comp_tier_color(&tpl.tier);
                         painter.rect_filled(badge, CornerRadius::same(8), alpha(tc, 30));
                         painter.rect_stroke(
                             badge,
@@ -820,7 +821,7 @@ fn guide_modal(app: &mut Shared, ctx: &egui::Context) {
                         .color(TEXT),
                 );
                 if !guide.tier.is_empty() {
-                    let tc = tier_color(&guide.tier);
+                    let tc = comp_tier_color(&guide.tier);
                     Frame::new()
                         .fill(alpha(tc, 30))
                         .stroke(Stroke::new(1.0, alpha(tc, 140)))

@@ -52,6 +52,12 @@ pub struct Stage {
     /// is then left empty instead of inheriting the previous stage's board.
     #[serde(default)]
     pub detached: bool,
+    /// Target level for this phase (e.g. 8 for "Nv 8").
+    #[serde(default)]
+    pub level: Option<u8>,
+    /// Target round label for this phase (e.g. "3-5").
+    #[serde(default)]
+    pub round: Option<String>,
 }
 
 impl Default for Stage {
@@ -60,6 +66,8 @@ impl Default for Stage {
             board: empty_board(),
             notes: String::new(),
             detached: false,
+            level: None,
+            round: None,
         }
     }
 }
@@ -154,6 +162,9 @@ pub struct Comp {
     pub updated_at: String,
     #[serde(default)]
     pub stages: Stages,
+    /// Meta guide when the comp was created from a template.
+    #[serde(default)]
+    pub guide: Option<crate::data::CompTemplate>,
 }
 
 impl Comp {
@@ -167,6 +178,7 @@ impl Comp {
             created_at: now.clone(),
             updated_at: now,
             stages: Stages::default(),
+            guide: None,
         }
     }
 }

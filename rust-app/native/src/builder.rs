@@ -39,6 +39,12 @@ pub fn draw(app: &mut Shared, ui: &mut egui::Ui) {
     if app.code_dialog_open {
         code_dialog(app, &ctx);
     }
+    if app.templates_open {
+        templates_modal(app, &ctx);
+    }
+    if app.guide_open {
+        guide_modal(app, &ctx);
+    }
     drag_ghost(app, &ctx);
     if ctx.input(|i| i.pointer.any_released()) {
         app.finish_drag();
@@ -315,6 +321,10 @@ fn top_bar(app: &mut Shared, ui: &mut Ui) {
                         app.code_focus = true;
                         app.code_input.clear();
                     }
+                    if icon_button(ui, "template", "Plantillas meta (guiadeparche)").clicked() {
+                        app.templates_open = true;
+                        app.template_search.clear();
+                    }
                 });
             });
         });
@@ -517,6 +527,563 @@ fn code_dialog(app: &mut Shared, ctx: &egui::Context) {
                     }
                 });
             }
+        });
+}
+
+fn tier_color(tier: &str) -> Color32 {
+    match tier {
+        "S" => GOLD_BRIGHT,
+        "A" => VIOLET,
+        "B" => BLUE,
+        "C" => MUTED,
+        _ => MUTED,
+    }
+}
+
+fn templates_modal(app: &mut Shared, ctx: &egui::Context) {
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.templates_open = false;
+        return;
+    }
+    let query = app.template_search.trim().to_lowercase();
+    let matches: Vec<usize> = app
+        .data
+        .comps
+        .iter()
+        .enumerate()
+        .filter(|(_, tpl)| {
+            if query.is_empty() {
+                return true;
+            }
+            let carry = tpl
+                .carry
+                .as_ref()
+                .and_then(|c| app.data.champion(&c.champion))
+                .map(|c| c.name.clone())
+                .unwrap_or_default();
+            let hay = format!(
+                "{} {} {} {} {}",
+                tpl.name, tpl.category, tpl.tier, tpl.difficulty, carry
+            )
+            .to_lowercase();
+            hay.contains(&query)
+                || tpl
+                    .levels
+                    .iter()
+                    .flat_map(|l| l.units.iter())
+                    .any(|u| u.champion.contains(&query))
+                || tpl
+                    .boards
+                    .iter()
+                    .flat_map(|b| b.cells.iter())
+                    .any(|c| c.champion.contains(&query))
+        })
+        .map(|(index, _)| index)
+        .collect();
+
+    let frame = Frame::new()
+        .fill(PANEL_2)
+        .stroke(Stroke::new(1.0, alpha(GOLD, 70)))
+        .corner_radius(CornerRadius::same(16))
+        .inner_margin(Margin::symmetric(18, 16));
+
+    let mut picked: Option<usize> = None;
+    egui::Modal::new(egui::Id::new("templates_modal"))
+        .backdrop_color(Color32::from_black_alpha(140))
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(640.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Plantillas meta").font(bold(13.0)).color(TEXT));
+                ui.label(
+                    RichText::new(format!("{} comps · guiadeparche", app.data.comps.len()))
+                        .size(9.5)
+                        .color(MUTED),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let close = ui.add(
+                        egui::Button::new(RichText::new("✕").size(13.0).color(MUTED))
+                            .fill(Color32::TRANSPARENT)
+                            .stroke(Stroke::NONE)
+                            .min_size(Vec2::splat(22.0)),
+                    );
+                    if close.clicked() {
+                        app.templates_open = false;
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            ui.add(
+                egui::TextEdit::singleline(&mut app.template_search)
+                    .hint_text("Buscar por nombre, campeón o categoría…")
+                    .desired_width(f32::INFINITY),
+            );
+            ui.add_space(8.0);
+            egui::ScrollArea::vertical()
+                .id_salt("templates_list")
+                .max_height(430.0)
+                .auto_shrink([false, false])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    if matches.is_empty() {
+                        ui.add_space(10.0);
+                        ui.label(RichText::new("Sin plantillas que coincidan").size(10.5).color(MUTED));
+                    }
+                    for index in matches {
+                        let tpl = &app.data.comps[index];
+                        let (row, response) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), 64.0),
+                            Sense::click(),
+                        );
+                        let hovered = response.hovered();
+                        let painter = ui.painter();
+                        painter.rect_filled(
+                            row,
+                            CornerRadius::same(10),
+                            if hovered {
+                                CARD_ACTIVE
+                            } else {
+                                Color32::from_rgb(16, 20, 27)
+                            },
+                        );
+                        painter.rect_stroke(
+                            row,
+                            CornerRadius::same(10),
+                            Stroke::new(
+                                1.0,
+                                if hovered {
+                                    alpha(GOLD, 90)
+                                } else {
+                                    BORDER_SOFT
+                                },
+                            ),
+                            StrokeKind::Inside,
+                        );
+                        let badge = Rect::from_center_size(
+                            Pos2::new(row.left() + 24.0, row.center().y),
+                            Vec2::splat(30.0),
+                        );
+                        let tc = tier_color(&tpl.tier);
+                        painter.rect_filled(badge, CornerRadius::same(8), alpha(tc, 30));
+                        painter.rect_stroke(
+                            badge,
+                            CornerRadius::same(8),
+                            Stroke::new(1.0, alpha(tc, 140)),
+                            StrokeKind::Inside,
+                        );
+                        painter.text(
+                            badge.center(),
+                            Align2::CENTER_CENTER,
+                            &tpl.tier,
+                            bold(13.0),
+                            tc,
+                        );
+                        let carry = tpl
+                            .carry
+                            .as_ref()
+                            .and_then(|c| app.data.champion(&c.champion))
+                            .map(|c| c.name.clone())
+                            .unwrap_or_default();
+                        let mut meta_parts: Vec<String> = Vec::new();
+                        if !tpl.category.is_empty() {
+                            meta_parts.push(tpl.category.clone());
+                        }
+                        if !tpl.difficulty.is_empty() {
+                            meta_parts.push(tpl.difficulty.clone());
+                        }
+                        if !tpl.damage.is_empty() {
+                            meta_parts.push(tpl.damage.clone());
+                        }
+                        if !carry.is_empty() {
+                            meta_parts.push(format!("Carry: {carry}"));
+                        }
+                        painter.text(
+                            Pos2::new(row.left() + 48.0, row.top() + 9.0),
+                            Align2::LEFT_TOP,
+                            ellipsize(
+                                painter,
+                                &tpl.name,
+                                bold(12.0),
+                                if hovered { TEXT } else { TEXT_SOFT },
+                                row.width() - 120.0,
+                            ),
+                            bold(12.0),
+                            if hovered { TEXT } else { TEXT_SOFT },
+                        );
+                        painter.text(
+                            Pos2::new(row.left() + 48.0, row.top() + 27.0),
+                            Align2::LEFT_TOP,
+                            meta_parts.join(" · "),
+                            FontId::proportional(9.5),
+                            if hovered { GOLD_BRIGHT } else { MUTED },
+                        );
+                        if !tpl.tip.is_empty() {
+                            painter.text(
+                                Pos2::new(row.left() + 48.0, row.top() + 43.0),
+                                Align2::LEFT_TOP,
+                                ellipsize(
+                                    painter,
+                                    &tpl.tip,
+                                    FontId::proportional(9.0),
+                                    MUTED_2,
+                                    row.width() - 90.0,
+                                ),
+                                FontId::proportional(9.0),
+                                MUTED_2,
+                            );
+                        }
+                        if hovered {
+                            painter.text(
+                                Pos2::new(row.right() - 10.0, row.top() + 10.0),
+                                Align2::RIGHT_TOP,
+                                "Usar →",
+                                bold(9.5),
+                                GOLD_BRIGHT,
+                            );
+                        }
+                        if response.clicked() {
+                            picked = Some(index);
+                        }
+                        ui.add_space(6.0);
+                    }
+                });
+        });
+
+    if let Some(index) = picked {
+        let template = app.data.comps[index].clone();
+        app.new_comp_from_template(&template);
+        app.templates_open = false;
+    }
+}
+
+fn guide_heading(ui: &mut Ui, text: &str) {
+    ui.add_space(12.0);
+    ui.horizontal(|ui| {
+        section_bar_colored(ui, GOLD);
+        ui.label(RichText::new(text).font(bold(9.5)).color(MUTED));
+    });
+    ui.add_space(5.0);
+}
+
+fn guide_item_chip(ui: &mut Ui, app: &Shared, slug: &str, prefix: Option<usize>) {
+    let Some(item) = app.data.item(slug) else {
+        return;
+    };
+    let label = match prefix {
+        Some(index) => format!("{index} · {}", item.name),
+        None => item.name.clone(),
+    };
+    let response = ui.add(
+        egui::Button::new(RichText::new(label).size(10.0).color(TEXT_SOFT))
+            .fill(PANEL_3)
+            .stroke(Stroke::new(1.0, BORDER))
+            .corner_radius(CornerRadius::same(7)),
+    );
+    if !item.description.is_empty() {
+        response.on_hover_text(item.description.clone());
+    }
+}
+
+fn guide_champ_name(data: &crate::data::Data, slug: &str) -> String {
+    data.champion(slug)
+        .map(|c| c.name.clone())
+        .unwrap_or_else(|| slug.to_string())
+}
+
+fn guide_modal(app: &mut Shared, ctx: &egui::Context) {
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        app.guide_open = false;
+        return;
+    }
+    let Some(guide) = app.comp().guide.clone() else {
+        app.guide_open = false;
+        return;
+    };
+    let comp_name = app.comp().name.clone();
+    let data = app.data;
+
+    let frame = Frame::new()
+        .fill(PANEL_2)
+        .stroke(Stroke::new(1.0, alpha(GOLD, 70)))
+        .corner_radius(CornerRadius::same(16))
+        .inner_margin(Margin::symmetric(18, 16));
+
+    egui::Modal::new(egui::Id::new("comp_guide_modal"))
+        .backdrop_color(Color32::from_black_alpha(150))
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(760.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("Guía · {comp_name}"))
+                        .font(bold(13.0))
+                        .color(TEXT),
+                );
+                if !guide.tier.is_empty() {
+                    let tc = tier_color(&guide.tier);
+                    Frame::new()
+                        .fill(alpha(tc, 30))
+                        .stroke(Stroke::new(1.0, alpha(tc, 140)))
+                        .corner_radius(CornerRadius::same(6))
+                        .inner_margin(Margin::symmetric(7, 2))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new(&guide.tier).font(bold(10.0)).color(tc));
+                        });
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let close = ui.add(
+                        egui::Button::new(RichText::new("✕").size(13.0).color(MUTED))
+                            .fill(Color32::TRANSPARENT)
+                            .stroke(Stroke::NONE)
+                            .min_size(Vec2::splat(22.0)),
+                    );
+                    if close.clicked() {
+                        app.guide_open = false;
+                    }
+                });
+            });
+            let mut meta: Vec<String> = Vec::new();
+            for value in [&guide.category, &guide.difficulty, &guide.damage] {
+                if !value.is_empty() {
+                    meta.push(value.clone());
+                }
+            }
+            if !meta.is_empty() {
+                ui.add_space(3.0);
+                ui.label(RichText::new(meta.join(" · ")).size(10.0).color(GOLD));
+            }
+            if !guide.tip.is_empty() {
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(&guide.tip)
+                        .size(10.5)
+                        .color(TEXT_SOFT),
+                );
+            }
+
+            ui.allocate_ui_with_layout(
+                Vec2::new(ui.available_width(), 520.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("guide_scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                    // ---- Conditions
+                    guide_heading(ui, "CONDICIONES PARA JUGARLA");
+                    if guide.conditions.is_empty() {
+                        ui.label(
+                            RichText::new("Sin condiciones registradas para esta composición.")
+                                .size(10.0)
+                                .color(MUTED_2),
+                        );
+                    }
+                    for condition in &guide.conditions {
+                        ui.horizontal_wrapped(|ui| {
+                            let (tag, color) = if condition.op {
+                                ("OP", GOLD_BRIGHT)
+                            } else {
+                                ("COND", TEXT_SOFT)
+                            };
+                            Frame::new()
+                                .fill(alpha(color, 24))
+                                .stroke(Stroke::new(1.0, alpha(color, 120)))
+                                .corner_radius(CornerRadius::same(5))
+                                .inner_margin(Margin::symmetric(6, 2))
+                                .show(ui, |ui| {
+                                    ui.label(RichText::new(tag).font(bold(8.5)).color(color));
+                                });
+                            if let Some(item) = &condition.item {
+                                guide_item_chip(ui, app, item, None);
+                            }
+                            if condition.item.is_some() && condition.champion.is_some() {
+                                ui.label(RichText::new("en").size(10.0).color(MUTED));
+                            }
+                            if let Some(champion) = &condition.champion {
+                                ui.label(
+                                    RichText::new(guide_champ_name(data, champion))
+                                        .font(bold(10.0))
+                                        .color(TEXT),
+                                );
+                            }
+                            if condition.early {
+                                ui.label(RichText::new("· temprano").size(9.0).color(MUTED_2));
+                            }
+                        });
+                        ui.add_space(3.0);
+                    }
+
+                    // ---- Carry
+                    if let Some(carry) = &guide.carry {
+                        guide_heading(ui, "CAMPEÓN PRINCIPAL");
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                RichText::new(guide_champ_name(data, &carry.champion))
+                                    .font(bold(11.5))
+                                    .color(TEXT),
+                            );
+                            for slug in &carry.items {
+                                guide_item_chip(ui, app, slug, None);
+                            }
+                            if let Some(emblem) = &carry.emblem {
+                                if data.item(emblem).is_some() {
+                                    ui.label(RichText::new("Emblema:").size(10.0).color(MUTED));
+                                    guide_item_chip(ui, app, emblem, None);
+                                }
+                            }
+                        });
+                    }
+
+                    // ---- Item priority
+                    if !guide.item_order.is_empty() || !guide.tank_item_order.is_empty() {
+                        guide_heading(ui, "PRIORIDAD DE ITEMS");
+                        if !guide.item_order.is_empty() {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(RichText::new("Carry").size(10.0).color(MUTED));
+                                for (index, slug) in guide.item_order.iter().enumerate() {
+                                    guide_item_chip(ui, app, slug, Some(index + 1));
+                                }
+                            });
+                        }
+                        if !guide.tank_item_order.is_empty() {
+                            ui.add_space(4.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(RichText::new("Tanque").size(10.0).color(MUTED));
+                                for (index, slug) in guide.tank_item_order.iter().enumerate() {
+                                    guide_item_chip(ui, app, slug, Some(index + 1));
+                                }
+                            });
+                        }
+                    }
+
+                    // ---- Augments
+                    if !guide.augments.is_empty() {
+                        guide_heading(ui, "AUMENTOS RECOMENDADOS");
+                        ui.horizontal_wrapped(|ui| {
+                            for name in &guide.augments {
+                                Frame::new()
+                                    .fill(PANEL_3)
+                                    .stroke(Stroke::new(1.0, BORDER))
+                                    .corner_radius(CornerRadius::same(7))
+                                    .inner_margin(Margin::symmetric(8, 4))
+                                    .show(ui, |ui| {
+                                        ui.label(RichText::new(name).size(10.0).color(TEXT_SOFT));
+                                    });
+                            }
+                        });
+                    }
+
+                    // ---- Best item sets (artifacts, radiants, emblems)
+                    let kinds = ["Artefactos", "Radiantes", "Emblemas", "Especiales"];
+                    let has_best = kinds
+                        .iter()
+                        .any(|kind| guide.best_items.get(*kind).map(|v| !v.is_empty()).unwrap_or(false));
+                    if has_best {
+                        guide_heading(ui, "MEJORES ITEMS (YUNQUES, RADIANTES, EMBLEMAS)");
+                        for kind in kinds {
+                            let Some(entries) = guide.best_items.get(kind) else {
+                                continue;
+                            };
+                            if entries.is_empty() {
+                                continue;
+                            }
+                            ui.label(RichText::new(kind.to_uppercase()).font(bold(8.5)).color(MUTED_2));
+                            for entry in entries {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(
+                                        RichText::new(guide_champ_name(data, &entry.champion))
+                                            .font(bold(9.5))
+                                            .color(TEXT_SOFT),
+                                    );
+                                    for slug in &entry.items {
+                                        guide_item_chip(ui, app, slug, None);
+                                    }
+                                });
+                            }
+                            ui.add_space(4.0);
+                        }
+                    }
+
+                    // ---- Best builds
+                    if !guide.best_builds.is_empty() {
+                        guide_heading(ui, "MEJORES BUILDS (PLAZA MEDIA POR SET DE ITEMS)");
+                        for entry in &guide.best_builds {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    RichText::new(guide_champ_name(data, &entry.champion))
+                                        .font(bold(10.0))
+                                        .color(TEXT),
+                                );
+                                for build in &entry.builds {
+                                    let mut parts: Vec<String> = Vec::new();
+                                    for slug in &build.items {
+                                        parts.push(
+                                            data.item(slug)
+                                                .map(|i| i.name.clone())
+                                                .unwrap_or_else(|| slug.clone()),
+                                        );
+                                    }
+                                    ui.label(
+                                        RichText::new(parts.join(" + ")).size(10.0).color(TEXT_SOFT),
+                                    );
+                                    let change_color = if build.place_change <= 0.0 { GREEN } else { RED };
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "({:.2} · {:+.2})",
+                                            build.avg_place, build.place_change
+                                        ))
+                                        .size(9.0)
+                                        .color(change_color),
+                                    );
+                                    ui.label(RichText::new("|").size(9.0).color(MUTED_2));
+                                }
+                            });
+                        }
+                    }
+
+                    // ---- Level plan (reference from the source)
+                    if !guide.levels.is_empty() {
+                        guide_heading(ui, "PLAN POR NIVELES (REFERENCIA)");
+                        let mut order: Vec<&crate::data::TemplateLevel> =
+                            guide.levels.iter().collect();
+                        order.sort_by_key(|l| {
+                            (l.level.unwrap_or(0), l.stage.unwrap_or(0), l.round.unwrap_or(0))
+                        });
+                        for level in order {
+                            ui.horizontal_wrapped(|ui| {
+                                let mut label = String::new();
+                                if let Some(value) = level.level {
+                                    label.push_str(&format!("Nv {value}"));
+                                }
+                                if let (Some(stage), Some(round)) = (level.stage, level.round) {
+                                    if !label.is_empty() {
+                                        label.push_str(" · ");
+                                    }
+                                    label.push_str(&format!("{stage}-{round}"));
+                                }
+                                if level.roll {
+                                    label.push_str(" · roll");
+                                }
+                                ui.label(RichText::new(label).font(bold(9.5)).color(GOLD));
+                                for unit in &level.units {
+                                    let stars = "★".repeat(unit.star.saturating_sub(1) as usize);
+                                    let name = format!(
+                                        "{}{}",
+                                        guide_champ_name(data, &unit.champion),
+                                        stars
+                                    );
+                                    ui.label(RichText::new(name).size(10.0).color(TEXT_SOFT));
+                                    for slug in &unit.items {
+                                        guide_item_chip(ui, app, slug, None);
+                                    }
+                                }
+                            });
+                            ui.add_space(2.0);
+                        }
+                    }
+                });
+                },
+            );
         });
 }
 
@@ -1622,6 +2189,54 @@ fn inspector(app: &mut Shared, ui: &mut Ui) {
             });
 
         ui.add_space(10.0);
+        ui.label(
+            RichText::new("Nivel y ronda objetivo")
+                .font(bold(10.0))
+                .color(TEXT_SOFT),
+        );
+        ui.add_space(4.0);
+        let current_level = app.stage_ref().level;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            if chip(ui, "—", current_level.is_none()).clicked() {
+                app.stage_mut().level = None;
+                app.mark_dirty();
+            }
+            for level in 4..=10u8 {
+                if chip(ui, &level.to_string(), current_level == Some(level)).clicked() {
+                    app.stage_mut().level = Some(level);
+                    app.mark_dirty();
+                }
+            }
+        });
+        ui.add_space(5.0);
+        let mut round = app.stage_ref().round.clone().unwrap_or_default();
+        Frame::new()
+            .fill(PANEL_2)
+            .stroke(Stroke::new(1.0, BORDER_SOFT))
+            .corner_radius(CornerRadius::same(9))
+            .inner_margin(Margin::symmetric(8, 4))
+            .show(ui, |ui| {
+                if ui
+                    .add(
+                        egui::TextEdit::singleline(&mut round)
+                            .frame(egui::Frame::NONE)
+                            .hint_text("Ronda (ej. 3-5)")
+                            .desired_width(f32::INFINITY),
+                    )
+                    .changed()
+                {
+                    let trimmed = round.trim().to_string();
+                    app.stage_mut().round = if trimmed.is_empty() {
+                        None
+                    } else {
+                        Some(trimmed)
+                    };
+                    app.mark_dirty();
+                }
+            });
+
+        ui.add_space(10.0);
         let mut comp_notes = app.comp().notes.clone();
         ui.label(
             RichText::new("Notas generales")
@@ -2025,11 +2640,21 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
     let title = child
         .painter()
         .layout_no_wrap("TABLERO".to_owned(), bold(10.0), TEXT_SOFT);
+    let mut stage_desc = format!("Etapa {}", stage_phrase(app.stage.as_str()));
+    if let Some(level) = app.stage_ref().level {
+        stage_desc.push_str(&format!(" · Nv {level}"));
+    }
+    if let Some(round) = app
+        .stage_ref()
+        .round
+        .as_deref()
+        .map(str::trim)
+        .filter(|round| !round.is_empty())
+    {
+        stage_desc.push_str(&format!(" · {round}"));
+    }
     let desc = child.painter().layout_no_wrap(
-        format!(
-            "Etapa {} · {units} unidades",
-            stage_phrase(app.stage.as_str())
-        ),
+        format!("{stage_desc} · {units} unidades"),
         bold(8.5),
         alpha(GOLD, 210),
     );
@@ -2065,6 +2690,48 @@ fn board_card(app: &mut Shared, ui: &mut Ui, cell: f32, height: f32) {
         Vec2::new(92.0, 28.0),
     );
     unit_meter(&child, meter_rect, units);
+
+    if app.comp().guide.is_some() {
+        let guide_rect = Rect::from_min_size(
+            Pos2::new(head.left() + 194.0 + stage_w + 10.0, head.top() + 4.0),
+            Vec2::new(64.0, 28.0),
+        );
+        let response = child.interact(
+            guide_rect,
+            child.id().with("open_guide"),
+            Sense::click(),
+        );
+        let hovered = response.hovered();
+        let painter = child.painter();
+        painter.rect_filled(
+            guide_rect,
+            CornerRadius::same(9),
+            if hovered { PANEL_3 } else { INPUT },
+        );
+        painter.rect_stroke(
+            guide_rect,
+            CornerRadius::same(9),
+            Stroke::new(
+                1.0,
+                if hovered {
+                    alpha(GOLD, 140)
+                } else {
+                    BORDER
+                },
+            ),
+            StrokeKind::Inside,
+        );
+        painter.text(
+            guide_rect.center(),
+            Align2::CENTER_CENTER,
+            "GUÍA",
+            bold(9.0),
+            if hovered { GOLD_BRIGHT } else { GOLD },
+        );
+        if response.clicked() {
+            app.guide_open = true;
+        }
+    }
 
     child.add_space(8.0);
 
@@ -2268,19 +2935,53 @@ fn stage_control(app: &mut Shared, ui: &Ui, rect: Rect) {
         if selected {
             painter.rect_filled(seg, CornerRadius::same(7), GOLD);
         }
-        painter.text(
-            seg.center(),
-            Align2::CENTER_CENTER,
-            stage_short(stage.as_str()),
-            bold(9.5),
-            if selected {
-                GOLD_DEEP
-            } else if response.hovered() {
-                TEXT_SOFT
-            } else {
-                MUTED
-            },
-        );
+        let color = if selected {
+            GOLD_DEEP
+        } else if response.hovered() {
+            TEXT_SOFT
+        } else {
+            MUTED
+        };
+        let stage_data = app.comp().stages.get(*stage);
+        let mut sub = String::new();
+        if let Some(level) = stage_data.level {
+            sub.push_str(&format!("Nv {level}"));
+        }
+        if let Some(round) = stage_data
+            .round
+            .as_deref()
+            .map(str::trim)
+            .filter(|round| !round.is_empty())
+        {
+            if !sub.is_empty() {
+                sub.push_str(" · ");
+            }
+            sub.push_str(round);
+        }
+        if sub.is_empty() {
+            painter.text(
+                seg.center(),
+                Align2::CENTER_CENTER,
+                stage_short(stage.as_str()),
+                bold(9.5),
+                color,
+            );
+        } else {
+            painter.text(
+                Pos2::new(seg.center().x, seg.center().y - 4.5),
+                Align2::CENTER_CENTER,
+                stage_short(stage.as_str()),
+                bold(9.0),
+                color,
+            );
+            painter.text(
+                Pos2::new(seg.center().x, seg.center().y + 5.2),
+                Align2::CENTER_CENTER,
+                sub,
+                bold(7.0),
+                alpha(color, 200),
+            );
+        }
         if response.clicked() {
             app.set_stage(*stage);
         }
@@ -3690,6 +4391,27 @@ fn icon_button(ui: &mut Ui, kind: &str, tooltip: &str) -> Response {
             );
             painter.line_segment(
                 [Pos2::new(c.x + 1.8, c.y - 6.0), Pos2::new(c.x - 1.8, c.y + 6.0)],
+                stroke,
+            );
+        }
+        "template" => {
+            // Stacked layers: meta templates.
+            let c = rect.center();
+            let stroke = Stroke::new(1.3, color);
+            let top = Pos2::new(c.x, c.y - 6.0);
+            let right = Pos2::new(c.x + 7.0, c.y - 1.8);
+            let bottom = Pos2::new(c.x, c.y + 2.4);
+            let left = Pos2::new(c.x - 7.0, c.y - 1.8);
+            painter.add(egui::Shape::closed_line(
+                vec![top, right, bottom, left],
+                stroke,
+            ));
+            painter.line_segment(
+                [left + Vec2::new(0.0, 4.0), bottom + Vec2::new(0.0, 4.0)],
+                stroke,
+            );
+            painter.line_segment(
+                [bottom + Vec2::new(0.0, 4.0), right + Vec2::new(0.0, 4.0)],
                 stroke,
             );
         }

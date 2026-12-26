@@ -61,9 +61,124 @@ pub struct Shared {
     pub code_dialog_open: bool,
     pub code_input: String,
     pub code_focus: bool,
+    /// Meta templates browser (guiadeparche).
+    pub templates_open: bool,
+    pub template_search: String,
+    /// Comp guide modal for the active composition.
+    pub guide_open: bool,
+}
+
+fn template_unit(data: &Data, champion: &str, star: u8, items: &[String]) -> Option<Unit> {
+    if data.champion(champion).is_none() {
+        return None;
+    }
+    let items: Vec<String> = items
+        .iter()
+        .filter(|slug| data.item(slug).is_some())
+        .cloned()
+        .collect();
+    Some(Unit {
+        champion_slug: champion.to_string(),
+        star: star.clamp(1, 3),
+        items,
+        note: String::new(),
+    })
+}
+
+fn fill_sequential(board: &mut [Option<Unit>], units: &[crate::data::TemplateUnit], data: &Data) {
+    let mut cursor = 0usize;
+    for entry in units {
+        let Some(unit) = template_unit(data, &entry.champion, entry.star, &entry.items) else {
+            continue;
+        };
+        while cursor < board.len() && board[cursor].is_some() {
+            cursor += 1;
+        }
+        if cursor >= board.len() {
+            break;
+        }
+        board[cursor] = Some(unit);
+        cursor += 1;
+    }
+}
+
+fn fill_placed(board: &mut [Option<Unit>], cells: &[crate::data::TemplateCell], data: &Data) {
+    for cell in cells {
+        let Some(unit) = template_unit(data, &cell.champion, cell.star, &cell.items) else {
+            continue;
+        };
+        let row = (cell.row.saturating_sub(1) as usize).min(model::BOARD_ROWS - 1);
+        let col = (cell.col.saturating_sub(1) as usize).min(model::BOARD_COLS - 1);
+        let mut index = row * model::BOARD_COLS + col;
+        if board[index].is_some() {
+            match board.iter().position(|slot| slot.is_none()) {
+                Some(free) => index = free,
+                None => continue,
+            }
+        }
+        board[index] = Some(unit);
+    }
 }
 
 impl Shared {
+    /// Creates a composition from a bundled meta template: boards for the
+    /// three phases, level labels and the full guide (items, augments, etc.).
+    pub fn new_comp_from_template(&mut self, template: &crate::data::CompTemplate) {
+        self.cancel_rename();
+        let mut comp = Comp::new(&template.name);
+        comp.guide = Some(template.clone());
+
+        let mut order: Vec<usize> = (0..template.levels.len()).collect();
+        order.sort_by_key(|&i| {
+            let level = &template.levels[i];
+            (
+                level.level.unwrap_or(0),
+                level.stage.unwrap_or(0),
+                level.round.unwrap_or(0),
+            )
+        });
+        let levels: Vec<&crate::data::TemplateLevel> =
+            order.iter().map(|&i| &template.levels[i]).collect();
+        let round_label = |level: &crate::data::TemplateLevel| -> Option<String> {
+            match (level.stage, level.round) {
+                (Some(stage), Some(round)) => Some(format!("{stage}-{round}")),
+                _ => None,
+            }
+        };
+
+        if let Some(first) = levels.first() {
+            fill_sequential(&mut comp.stages.early.board, &first.units, self.data);
+            comp.stages.early.level = first.level;
+            comp.stages.early.round = round_label(first);
+        }
+        if levels.len() >= 2 {
+            let middle = levels[levels.len() / 2];
+            fill_sequential(&mut comp.stages.mid.board, &middle.units, self.data);
+            comp.stages.mid.level = middle.level;
+            comp.stages.mid.round = round_label(middle);
+        }
+        if let Some(board) = template.boards.first() {
+            fill_placed(&mut comp.stages.late.board, &board.cells, self.data);
+        }
+        if comp.stages.late.filled() == 0 {
+            if let Some(last) = levels.last() {
+                fill_sequential(&mut comp.stages.late.board, &last.units, self.data);
+                comp.stages.late.level = last.level;
+                comp.stages.late.round = round_label(last);
+            }
+        }
+
+        self.state.comps.push(comp);
+        self.active = self.state.comps.len() - 1;
+        self.stage = StageId::Early;
+        self.selected = None;
+        self.drag = None;
+        self.renaming = false;
+        self.guide_open = false;
+        self.mark_dirty();
+        self.toast(format!("Plantilla aplicada: {}", template.name), false);
+    }
+
     pub fn new() -> Self {
         let data = Data::get();
         let state = model::load_or_seed(data);
@@ -113,6 +228,9 @@ impl Shared {
             code_dialog_open: false,
             code_input: String::new(),
             code_focus: false,
+            templates_open: false,
+            template_search: String::new(),
+            guide_open: false,
         }
     }
 
@@ -227,6 +345,7 @@ impl Shared {
             return;
         }
         self.cancel_rename();
+        self.guide_open = false;
         self.active = index;
         self.selected = None;
         self.drag = None;

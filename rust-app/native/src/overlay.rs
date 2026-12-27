@@ -21,6 +21,27 @@ pub fn draw(ui: &mut Ui, app: &mut Shared) {
 
     let painter = ui.painter().clone();
     painter.rect_filled(rect, CornerRadius::same(12), bg);
+    // Header chrome (level chips + close button) is opaque so it stays legible
+    // over bright game scenes; the board area below keeps the chosen opacity.
+    let header_h = 44.0;
+    let header_bg = Color32::from_rgb(12, 17, 27);
+    let header_rect = Rect::from_min_size(rect.min, Vec2::new(rect.width(), header_h));
+    painter.rect_filled(header_rect, CornerRadius::same(12), header_bg);
+    painter.rect_filled(
+        Rect::from_min_max(
+            Pos2::new(rect.left(), rect.top() + 12.0),
+            Pos2::new(rect.right(), rect.top() + header_h),
+        ),
+        CornerRadius::same(0),
+        header_bg,
+    );
+    painter.line_segment(
+        [
+            Pos2::new(rect.left() + 8.0, rect.top() + header_h),
+            Pos2::new(rect.right() - 8.0, rect.top() + header_h),
+        ],
+        Stroke::new(1.0, Color32::from_rgba_unmultiplied(214, 179, 106, 85)),
+    );
     painter.rect_stroke(
         rect,
         CornerRadius::same(12),
@@ -43,8 +64,7 @@ pub fn draw(ui: &mut Ui, app: &mut Shared) {
     );
 
     header(&mut child, app);
-    child.add_space(3.0);
-    leveling_guide(&mut child, app);
+    child.add_space(6.0);
     let hovered = board(&mut child, app);
     // Fit the overlay window to its content: no empty band below the board.
     let used_h = (child.min_rect().bottom() - rect.top()) + 6.0;
@@ -63,13 +83,13 @@ pub fn draw(ui: &mut Ui, app: &mut Shared) {
 fn header(ui: &mut Ui, app: &mut Shared) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        let (drag_rect, drag) = ui.allocate_exact_size(Vec2::new(13.0, 22.0), Sense::drag());
+        let (drag_rect, drag) = ui.allocate_exact_size(Vec2::new(13.0, 28.0), Sense::drag());
         let painter = ui.painter();
         for row in 0..4 {
             for col in 0..2 {
                 painter.circle_filled(
                     drag_rect.left_top()
-                        + Vec2::new(4.0 + col as f32 * 4.0, 4.0 + row as f32 * 4.0),
+                        + Vec2::new(4.0 + col as f32 * 4.0, 6.0 + row as f32 * 4.0),
                     0.8,
                     MUTED,
                 );
@@ -83,9 +103,21 @@ fn header(ui: &mut Ui, app: &mut Shared) {
         }
 
         let current = app.overlay_level_index();
-        let levels: Vec<u8> = app.comp().levels.iter().map(|level| level.level).collect();
+        let levels: Vec<(u8, String, String, String)> = app
+            .comp()
+            .levels
+            .iter()
+            .map(|level| {
+                (
+                    level.level,
+                    level.level_up.trim().to_string(),
+                    level.guide.trim().to_string(),
+                    level.rerolls.trim().to_string(),
+                )
+            })
+            .collect();
         let mut picked = None;
-        for (index, level) in levels.iter().enumerate() {
+        for (index, (level, stage, guide, rerolls)) in levels.iter().enumerate() {
             let selected = index == current;
             let label = format!("Nv {level}");
             let font = FontId::proportional(9.5);
@@ -94,8 +126,40 @@ fn header(ui: &mut Ui, app: &mut Shared) {
                 .layout_no_wrap(label.clone(), font.clone(), Color32::WHITE)
                 .size()
                 .x;
+            // Two-line level button: level number above, level-up stage below,
+            // so every stage is visible at a glance without switching tabs.
             let (rect, response) =
-                ui.allocate_exact_size(Vec2::new(text_w + 13.0, 20.0), Sense::click());
+                ui.allocate_exact_size(Vec2::new(text_w + 13.0, 32.0), Sense::click());
+            let wrap_w = (ui.max_rect().width() - 40.0).max(180.0);
+            let response = if guide.is_empty() {
+                response
+            } else {
+                let title = if stage.is_empty() {
+                    format!("Nv {level}")
+                } else {
+                    format!("Nv {level} · Fase {stage}")
+                };
+                let meta = if rerolls.is_empty() {
+                    String::new()
+                } else {
+                    format!("Rerolls {rerolls}")
+                };
+                let guide_txt = guide.clone();
+                response.on_hover_ui(move |ui| {
+                    ui.set_max_width(wrap_w);
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(RichText::new(title).size(9.5).color(TEXT).strong());
+                    if !meta.is_empty() {
+                        ui.label(RichText::new(meta).size(8.5).color(GOLD));
+                    }
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(guide_txt).size(8.5).color(TEXT_SOFT),
+                        )
+                        .wrap_mode(egui::TextWrapMode::Wrap),
+                    );
+                })
+            };
             let hovered = response.hovered();
             if hovered {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -103,25 +167,30 @@ fn header(ui: &mut Ui, app: &mut Shared) {
             let painter = ui.painter();
             painter.rect_filled(
                 rect,
-                CornerRadius::same(5),
+                CornerRadius::same(6),
                 if selected {
                     GOLD
                 } else if hovered {
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 18)
+                    Color32::from_rgb(36, 46, 64)
                 } else {
-                    Color32::TRANSPARENT
+                    Color32::from_rgb(24, 31, 45)
                 },
             );
-            if selected {
-                painter.rect_stroke(
-                    rect,
-                    CornerRadius::same(5),
-                    Stroke::new(1.0, GOLD),
-                    StrokeKind::Inside,
-                );
-            }
+            painter.rect_stroke(
+                rect,
+                CornerRadius::same(6),
+                Stroke::new(
+                    1.0,
+                    if selected {
+                        GOLD
+                    } else {
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 22)
+                    },
+                ),
+                StrokeKind::Inside,
+            );
             painter.text(
-                rect.center(),
+                Pos2::new(rect.center().x, rect.top() + 11.0),
                 Align2::CENTER_CENTER,
                 label,
                 font,
@@ -130,7 +199,18 @@ fn header(ui: &mut Ui, app: &mut Shared) {
                 } else if hovered {
                     TEXT
                 } else {
-                    MUTED
+                    TEXT_SOFT
+                },
+            );
+            painter.text(
+                Pos2::new(rect.center().x, rect.top() + 23.5),
+                Align2::CENTER_CENTER,
+                if stage.is_empty() { "—" } else { stage.as_str() },
+                FontId::proportional(8.0),
+                if selected {
+                    Color32::from_rgb(70, 52, 20)
+                } else {
+                    Color32::from_rgb(214, 179, 106)
                 },
             );
             if response.clicked() {
@@ -144,8 +224,8 @@ fn header(ui: &mut Ui, app: &mut Shared) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let close = ui.add(
                 egui::Button::new(RichText::new("×").size(13.0).color(TEXT).strong())
-                    .fill(Color32::from_rgb(30, 35, 46))
-                    .stroke(Stroke::new(1.0, Color32::from_rgb(92, 102, 120)))
+                    .fill(Color32::from_rgb(30, 38, 52))
+                    .stroke(Stroke::new(1.0, Color32::from_rgb(104, 116, 140)))
                     .corner_radius(CornerRadius::same(6))
                     .min_size(Vec2::new(22.0, 22.0)),
             );
@@ -155,53 +235,6 @@ fn header(ui: &mut Ui, app: &mut Shared) {
             }
         });
     });
-}
-
-/// Compact leveling-guide strip for the active level: stage to level up,
-/// gold/instruction text and (when present) average rerolls.
-fn leveling_guide(ui: &mut Ui, app: &Shared) {
-    let level_index = app.overlay_level_index();
-    let Some(level) = app.comp().levels.get(level_index) else {
-        return;
-    };
-    let stage = level.level_up.trim();
-    let guide = level.guide.trim();
-    let rerolls = level.rerolls.trim();
-    if stage.is_empty() && guide.is_empty() && rerolls.is_empty() {
-        return;
-    }
-    let mut parts: Vec<String> = Vec::new();
-    if !stage.is_empty() {
-        parts.push(format!("Fase {stage}"));
-    }
-    if !guide.is_empty() {
-        parts.push(guide.to_string());
-    }
-    if !rerolls.is_empty() {
-        parts.push(format!("Rerolls {rerolls}"));
-    }
-    let text = parts.join(" · ");
-    let width = ui.available_width();
-    egui::Frame::new()
-        .fill(Color32::from_rgba_unmultiplied(12, 17, 26, 150))
-        .stroke(Stroke::new(
-            1.0,
-            Color32::from_rgba_unmultiplied(214, 179, 106, 55),
-        ))
-        .corner_radius(CornerRadius::same(6))
-        .inner_margin(Margin::symmetric(6, 3))
-        .show(ui, |ui| {
-            ui.set_width((width - 12.0).max(40.0));
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 5.0;
-                ui.label(RichText::new("GUÍA").size(7.5).color(GOLD).strong());
-                ui.add(
-                    egui::Label::new(RichText::new(text).size(9.0).color(TEXT_SOFT))
-                        .wrap_mode(egui::TextWrapMode::Wrap),
-                );
-            });
-        });
-    ui.add_space(3.0);
 }
 
 fn board(ui: &mut Ui, app: &mut Shared) -> Option<(usize, Rect)> {

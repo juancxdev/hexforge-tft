@@ -68,9 +68,12 @@ iconos reales, incluidos en el repositorio.
   queda la tarjeta de **Condición OP**. (Las notas de nivel y generales se quitaron del panel;
   la nota de cada campeón sigue en su modal.)
 - **Overlay**: ventana sin marco, transparente y siempre encima; se ajusta en alto al contenido
-  (sin hueco bajo el tablero). Se arrastra desde el tirador y muestra el campo hexagonal completo
-  con chips de nivel, una franja de **guía del nivel activo** (`Fase` + `GUÍA` + `Rerolls` cuando
-  existan), estrellas en cada unidad (mismo badge que el tablero) e items. Al pasar el
+  (sin hueco bajo el tablero). Se arrastra desde el tirador. La **cabecera** (botones de nivel y
+  cerrar) tiene fondo opaco para leerse bien; cada botón de nivel muestra `Nv X` y debajo su
+  **fase** de subida (`2-1`, `3-2`, …), de modo que todas las fases se ven de un vistazo sin
+  cambiar de pestaña, y al pasar el ratón muestra la guía completa (`Fase` + instrucción +
+  `Rerolls`). El campo hexagonal completo queda debajo, con estrellas en cada unidad (mismo badge
+  que el tablero) e items. Al pasar el
   ratón por un campeón: emblemas (rasgos), texto de **desbloqueo** si lo tiene y, en una sola
   fila, dos columnas: `Necesarios` (items equipados) y `Recomendados`. Cada objeto muestra a su
   derecha la **receta con imágenes** de sus componentes (`[icono] + [icono]`; `Artefacto`/`Emblema`

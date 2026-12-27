@@ -16,7 +16,7 @@ pub struct Trait {
     pub kind: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default)]
+    #[serde(default, rename = "countingMode")]
     pub counting_mode: Option<String>,
     #[serde(default)]
     pub bonuses: Vec<Bonus>,

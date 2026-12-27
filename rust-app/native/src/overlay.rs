@@ -44,6 +44,7 @@ pub fn draw(ui: &mut Ui, app: &mut Shared) {
 
     header(&mut child, app);
     child.add_space(3.0);
+    leveling_guide(&mut child, app);
     let hovered = board(&mut child, app);
     // Fit the overlay window to its content: no empty band below the board.
     let used_h = (child.min_rect().bottom() - rect.top()) + 6.0;
@@ -154,6 +155,53 @@ fn header(ui: &mut Ui, app: &mut Shared) {
             }
         });
     });
+}
+
+/// Compact leveling-guide strip for the active level: stage to level up,
+/// gold/instruction text and (when present) average rerolls.
+fn leveling_guide(ui: &mut Ui, app: &Shared) {
+    let level_index = app.overlay_level_index();
+    let Some(level) = app.comp().levels.get(level_index) else {
+        return;
+    };
+    let stage = level.level_up.trim();
+    let guide = level.guide.trim();
+    let rerolls = level.rerolls.trim();
+    if stage.is_empty() && guide.is_empty() && rerolls.is_empty() {
+        return;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    if !stage.is_empty() {
+        parts.push(format!("Fase {stage}"));
+    }
+    if !guide.is_empty() {
+        parts.push(guide.to_string());
+    }
+    if !rerolls.is_empty() {
+        parts.push(format!("Rerolls {rerolls}"));
+    }
+    let text = parts.join(" · ");
+    let width = ui.available_width();
+    egui::Frame::new()
+        .fill(Color32::from_rgba_unmultiplied(12, 17, 26, 150))
+        .stroke(Stroke::new(
+            1.0,
+            Color32::from_rgba_unmultiplied(214, 179, 106, 55),
+        ))
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::symmetric(6, 3))
+        .show(ui, |ui| {
+            ui.set_width((width - 12.0).max(40.0));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 5.0;
+                ui.label(RichText::new("GUÍA").size(7.5).color(GOLD).strong());
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(9.0).color(TEXT_SOFT))
+                        .wrap_mode(egui::TextWrapMode::Wrap),
+                );
+            });
+        });
+    ui.add_space(3.0);
 }
 
 fn board(ui: &mut Ui, app: &mut Shared) -> Option<(usize, Rect)> {

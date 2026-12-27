@@ -81,6 +81,10 @@ pub struct CompLevel {
     /// Average rerolls planned for this level (text, e.g. "2" or "2.5").
     #[serde(default)]
     pub rerolls: String,
+    /// Short leveling-guide line for this level (shown in the overlay), e.g.
+    /// "30+ oro · Slow roll para Jax, Nasus y Seraphine 3★".
+    #[serde(default)]
+    pub guide: String,
     #[serde(default = "empty_board")]
     pub board: Vec<Option<Unit>>,
     #[serde(default)]
@@ -117,6 +121,7 @@ impl CompLevel {
             level,
             level_up: default_level_up(level).to_string(),
             rerolls: String::new(),
+            guide: String::new(),
             board: empty_board(),
             notes: String::new(),
             variants: Vec::new(),
@@ -276,6 +281,11 @@ impl State {
                     .filter(|c| c.is_ascii_digit() || *c == '.')
                     .take(4)
                     .collect();
+                let guide = level.guide.trim().replace(['\n', '\r'], " ");
+                level.guide = truncate(
+                    &guide.split_whitespace().collect::<Vec<_>>().join(" "),
+                    160,
+                );
                 level.board.resize(BOARD_SIZE, None);
                 level.board.truncate(BOARD_SIZE);
                 level.notes = truncate(&level.notes, 2000);

@@ -3116,6 +3116,7 @@ fn level_rail(app: &mut Shared, ui: &mut Ui, rect: Rect) {
     let number = app.comp().levels[level_index].level;
     let level_up = app.comp().levels[level_index].level_up.clone();
     let rerolls = app.comp().levels[level_index].rerolls.clone();
+    let guide = app.comp().levels[level_index].guide.clone();
     let units = app.comp().levels[level_index].filled();
     let variants: Vec<(String, usize)> = app.comp().levels[level_index]
         .variants
@@ -3251,6 +3252,36 @@ fn level_rail(app: &mut Shared, ui: &mut Ui, rect: Rect) {
                                 }
                             });
                     });
+                    ui.add_space(5.0);
+                    ui.label(RichText::new("GUÍA").font(bold(7.5)).color(MUTED_2));
+                    ui.add_space(3.0);
+                    Frame::new()
+                        .fill(INPUT)
+                        .stroke(Stroke::new(1.0, BORDER))
+                        .corner_radius(CornerRadius::same(7))
+                        .inner_margin(Margin::symmetric(6, 3))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            let mut value = guide.clone();
+                            let width = (ui.available_width() - 2.0).max(40.0);
+                            let edit = ui.add(
+                                egui::TextEdit::multiline(&mut value)
+                                    .id_salt("rail_guide")
+                                    .font(FontId::proportional(9.0))
+                                    .text_color(TEXT)
+                                    .frame(egui::Frame::NONE)
+                                    .margin(Margin::symmetric(0, 0))
+                                    .desired_rows(2)
+                                    .desired_width(width)
+                                    .hint_text("20+ oro · Slow roll…"),
+                            );
+                            if edit.changed() {
+                                let cleaned: String =
+                                    value.trim().chars().take(160).collect();
+                                app.level_mut().guide = cleaned;
+                                app.mark_dirty();
+                            }
+                        });
                 });
 
             ui.add_space(12.0);

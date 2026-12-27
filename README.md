@@ -36,7 +36,8 @@ iconos reales, incluidos en el repositorio.
   tienen pestaña aquí: se añaden desde el modal del campeón.
 - **Panel izquierdo del tablero**:
   - Mini tarjeta del nivel activo con **FASE** (ronda en la que se sube: chips `2-1`, `2-5`,
-    `3-2`, `3-5`, `4-2`, `5-1`, `6-1`), **REROLLS** (campo numérico) y `Quitar nivel`.
+    `3-2`, `3-5`, `4-2`, `5-1`, `6-1`), **REROLLS** (campo numérico), **GUÍA** (línea corta
+    del leveling guide: oro e instrucción, p. ej. `30+ oro · Slow roll…`) y `Quitar nivel`.
   - **COMPO**: tarjetas de `Compo main` y de cada **variante** (`Variante 1`, …) con los
     campeones que usa cada una (el reemplazo de una variante se resalta en dorado) y el número
     de cambios. Solo se pueden crear variantes (máx. 3) cuando la compo main tiene campeones;
@@ -68,7 +69,8 @@ iconos reales, incluidos en el repositorio.
   la nota de cada campeón sigue en su modal.)
 - **Overlay**: ventana sin marco, transparente y siempre encima; se ajusta en alto al contenido
   (sin hueco bajo el tablero). Se arrastra desde el tirador y muestra el campo hexagonal completo
-  con chips de nivel, estrellas en cada unidad (mismo badge que el tablero) e items. Al pasar el
+  con chips de nivel, una franja de **guía del nivel activo** (`Fase` + `GUÍA` + `Rerolls` cuando
+  existan), estrellas en cada unidad (mismo badge que el tablero) e items. Al pasar el
   ratón por un campeón: emblemas (rasgos), texto de **desbloqueo** si lo tiene y, en una sola
   fila, dos columnas: `Necesarios` (items equipados) y `Recomendados`. Cada objeto muestra a su
   derecha la **receta con imágenes** de sus componentes (`[icono] + [icono]`; `Artefacto`/`Emblema`
